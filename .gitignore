@@ -26,6 +26,7 @@ CLAUDE.md
 UKAZI.md
 plan_analiza.md
 plan_tracking.txt
+TODO.md
 
 # Linked notebooks are generated from the Jupytext .py files
 analysis_py/**/*.ipynb
