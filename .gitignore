@@ -1,0 +1,23 @@
+# Environment and caches
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Raw data (read-only, ~800 MB) and setup photo
+h5_*/
+setup.bmp
+
+# Model weights (download again, see CLAUDE.md)
+models/
+
+# Generated outputs; manual click prompts are kept
+analysis/**
+!analysis/*/
+!analysis/*/prompts.json
+
+# Large ilastik project files (binary, contain labels)
+*.ilp
+
+# Instructions for Claude stay local
+CLAUDE.md
