@@ -23,13 +23,21 @@ from common import analysis_dir, load_jpgs
 import napari
 import numpy as np
 
-LAYERS = {"edge": "yellow", "face": "dodgerblue", "track": "red"}
+LAYERS = {"edge": "yellow", "face": "dodgerblue", "track": "red"}  # layer name -> colour
 
 
 def track_status(track_frames: np.ndarray, current: int, n_points: int | None) -> str:
-    counts = Counter(track_frames.tolist())
-    target = n_points or max(counts.values(), default=0)
+    """Return the overlay text: track point count on the current frame and on all frames.
+
+    `track_frames` holds the frame of every track point, `current` is the frame shown.
+    """
+    counts = Counter(track_frames.tolist())  # frame -> number of track points
+    if n_points:
+        target = n_points
+    else:
+        target = max(counts.values(), default=0)
     here = counts.get(current, 0)
+
     if not counts:
         lines = [f"frame {current}: no track points yet"]
     elif len(counts) == 1 and n_points is None and here:
@@ -40,23 +48,62 @@ def track_status(track_frames: np.ndarray, current: int, n_points: int | None) -
         lines = [f"frame {current}: {here} / {target} track points - {target - here} more"]
     else:
         lines = [f"frame {current}: {here} / {target} track points - {here - target} TOO MANY"]
+
     if counts:
-        marks = [f"{t}:{c}{'' if c == target else ' (!)'}" for t, c in sorted(counts.items())]
+        marks = []
+        for frame, count in sorted(counts.items()):
+            if count == target:
+                marks.append(f"{frame}:{count}")
+            else:
+                marks.append(f"{frame}:{count} (!)")
         lines.append("frames  " + "  ".join(marks))
     return "\n".join(lines)
 
 
+def point_order(track_frames: np.ndarray) -> np.ndarray:
+    """Return the order of every track point on its own frame (1, 2, 3, ...).
+
+    napari keeps points in the order they were added, so this is the click order.
+    """
+    order = np.zeros(len(track_frames), dtype=int)
+    seen = Counter()  # frame -> points counted so far
+    for index, frame in enumerate(track_frames):
+        seen[frame] += 1
+        order[index] = seen[frame]
+    return order
+
+
+def prompts_to_napari(points: list) -> np.ndarray:
+    """Convert stored [[t, x, y], ...] to a napari (N, 3) array of (t, y, x)."""
+    rows = []
+    for t, x, y in points:
+        rows.append([t, y, x])
+    # reshape keeps the (0, 3) shape when there are no points
+    return np.array(rows).reshape(-1, 3)
+
+
+def napari_to_prompts(data: np.ndarray) -> list:
+    """Convert a napari (N, 3) array of (t, y, x) to [[t, x, y], ...] with an int frame."""
+    points = []
+    for t, y, x in data:
+        points.append([int(round(t)), float(x), float(y)])
+    return points
+
+
 def main(session: str, n_points: int | None = None):
+    """Open napari with saved prompts of `session`; save all layers to prompts.json on close."""
     out_dir = analysis_dir(session)
     frames = load_jpgs(session)
     prompts_path = out_dir / "prompts.json"
-    saved = json.loads(prompts_path.read_text()) if prompts_path.exists() else {}
+    if prompts_path.exists():
+        saved = json.loads(prompts_path.read_text())
+    else:
+        saved = {}
 
     viewer = napari.Viewer(title=f"prompts: {session}")
     viewer.add_image(frames, name="frames")
     for name, color in LAYERS.items():
-        # stored as (t, x, y); napari wants (t, y, x)
-        data = np.array([[t, y, x] for t, x, y in saved.get(name, [])]).reshape(-1, 3)
+        data = prompts_to_napari(saved.get(name, []))
         viewer.add_points(data, name=name, face_color=color, size=6, ndim=3)
 
     track = viewer.layers["track"]
@@ -65,32 +112,43 @@ def main(session: str, n_points: int | None = None):
     overlay.font_size = 12
 
     def update(event=None):
+        """Refresh the order labels and the overlay text (called by napari on every change)."""
         track_frames = np.round(track.data[:, 0]).astype(int)
-        order, seen = np.zeros(len(track_frames), dtype=int), Counter()
-        for i, t in enumerate(track_frames):  # napari keeps points in the order they were added
-            seen[t] += 1
-            order[i] = seen[t]
-        track.features = {"order": order}
-        overlay.text = track_status(track_frames, viewer.dims.current_step[0], n_points)
+        track.features = {"order": point_order(track_frames)}
+        current_frame = viewer.dims.current_step[0]
+        overlay.text = track_status(track_frames, current_frame, n_points)
 
     update()  # features must exist before the text that uses them
     track.feature_defaults = {"order": 0}
     track.text = {"string": "{order}", "color": "white", "size": 9, "anchor": "upper_left"}
+    # connect: call update whenever the points change or the shown frame changes
     track.events.data.connect(update)
     viewer.dims.events.current_step.connect(update)
-    napari.run()
+    napari.run()  # blocks until the window is closed
 
     prompts = {}
     for name in LAYERS:
-        prompts[name] = [[int(round(t)), float(x), float(y)] for t, y, x in viewer.layers[name].data]
-    counts = Counter(t for t, _, _ in prompts["track"])
+        prompts[name] = napari_to_prompts(viewer.layers[name].data)
+
+    track_frames = []
+    for t, x, y in prompts["track"]:
+        track_frames.append(t)
+    counts = Counter(track_frames)
     if len(set(counts.values())) > 1:
         print(f"WARNING: track point counts differ between frames {dict(sorted(counts.items()))}; "
               "run_cotracker.py will refuse them")
     prompts_path.write_text(json.dumps(prompts, indent=1))
-    print({k: len(v) for k, v in prompts.items()}, "->", prompts_path)
+
+    sizes = {}
+    for name, points in prompts.items():
+        sizes[name] = len(points)
+    print(sizes, "->", prompts_path)
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    main(args[0], *(int(a) for a in args[1:2]))
+    arguments = sys.argv[1:]
+    session = arguments[0]
+    n_points = None
+    if len(arguments) > 1:
+        n_points = int(arguments[1])
+    main(session, n_points)
