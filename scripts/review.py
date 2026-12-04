@@ -1,6 +1,6 @@
-"""Review SAM 2 masks and CoTracker points in napari, scrubbing through time.
+"""Pregled mask SAM 2 in točk CoTracker v napari, s premikanjem po času.
 
-Usage: .venv/bin/python scripts/review.py CCW_snap1 [sam2 file, default sam2_labels.npz]
+Uporaba: .venv/bin/python scripts/review.py CCW_snap1 [datoteka sam2, privzeto sam2_labels.npz]
 """
 
 import sys
@@ -10,21 +10,21 @@ from common import analysis_dir, load_jpgs
 import napari
 import numpy as np
 
-VISIBLE_COLOR = [1, 0, 0, 1]  # red (RGBA)
-OCCLUDED_COLOR = [1, 0.6, 0, 0.5]  # half transparent orange
+VISIBLE_COLOR = [1, 0, 0, 1]  # rdeča (RGBA)
+OCCLUDED_COLOR = [1, 0.6, 0, 0.5]  # pol prosojna oranžna
 
 
 def first_frame(data) -> int:
-    """Return the first frame stored in a result file (0 for files without it)."""
+    """Vrne prvi posnetek, shranjen v datoteki z rezultati (0 za datoteke brez njega)."""
     if "first_frame" in data:
         return int(data["first_frame"])
     return 0
 
 
 def full_length_labels(data, shape) -> np.ndarray:
-    """Place the SAM 2 labels into a stack for the whole session (T, H, W).
+    """Postavi oznake SAM 2 v sklad za celo sejo (T, H, W).
 
-    SAM 2 may cover only a frame range; the other frames stay 0 (background).
+    SAM 2 lahko pokriva le del posnetkov; ostali posnetki ostanejo 0 (ozadje).
     """
     labels = np.zeros(shape, dtype=np.uint8)
     first = first_frame(data)
@@ -33,13 +33,13 @@ def full_length_labels(data, shape) -> np.ndarray:
 
 
 def tracker_points(tracks: np.ndarray, visible: np.ndarray, first: int):
-    """Turn CoTracker results into napari points and colours.
+    """Pretvori rezultate CoTracker v točke in barve za napari.
 
-    Takes tracks (T, N, 2) as (x, y) and visible (T, N). Returns points (T*N, 3) as
-    (t, y, x) and colours (T*N, 4): red when visible, orange when occluded.
+    Sprejme tracks (T, N, 2) kot (x, y) in visible (T, N). Vrne točke (T*N, 3) kot
+    (t, y, x) in barve (T*N, 4): rdeča, ko je točka vidna, oranžna, ko je zakrita.
     """
     n_frames, n_points = visible.shape
-    # repeat: every frame number n_points times, e.g. [5, 5, 5, 6, 6, 6, ...]
+    # repeat: vsaka številka posnetka n_points-krat, npr. [5, 5, 5, 6, 6, 6, ...]
     frame_numbers = np.repeat(np.arange(first, first + n_frames), n_points)
     xy = tracks.reshape(-1, 2)
     points = np.column_stack([frame_numbers, xy[:, 1], xy[:, 0]])
@@ -49,7 +49,7 @@ def tracker_points(tracks: np.ndarray, visible: np.ndarray, first: int):
 
 
 def tracker_paths(tracks: np.ndarray, first: int) -> list:
-    """Return one napari path per frame through its points, root to tip, as (t, y, x)."""
+    """Vrne eno pot napari na posnetek skozi njegove točke, od korena do konice, kot (t, y, x)."""
     n_frames, n_points = tracks.shape[:2]
     paths = []
     for t in range(n_frames):
@@ -60,7 +60,7 @@ def tracker_paths(tracks: np.ndarray, first: int) -> list:
 
 
 def main(session: str, sam_file: str = "sam2_labels.npz"):
-    """Show the frames of `session` with the SAM 2 labels and the CoTracker points."""
+    """Prikaže posnetke seje `session` z oznakami SAM 2 in točkami CoTracker."""
     out_dir = analysis_dir(session)
     frames = load_jpgs(session)
 
@@ -78,14 +78,14 @@ def main(session: str, sam_file: str = "sam2_labels.npz"):
         data = np.load(tracker_path)
         tracks = data["tracks"]
         visible = data["visible"]
-        first = first_frame(data)  # may cover only a frame range
+        first = first_frame(data)  # lahko pokriva le del posnetkov
         points, colors = tracker_points(tracks, visible, first)
         viewer.add_points(points, name="cotracker (orange = occluded)", face_color=colors, size=4)
         paths = tracker_paths(tracks, first)
         viewer.add_shapes(paths, shape_type="path", edge_color="red", edge_width=1,
                           name="cotracker line")
 
-    napari.run()  # blocks until the window is closed
+    napari.run()  # čaka, dokler okno ni zaprto
 
 
 if __name__ == "__main__":

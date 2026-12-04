@@ -1,12 +1,12 @@
-"""Find the frame range where the lamella moves, from frame-to-frame differences.
+"""Poišče razpon posnetkov, v katerem se lamela giblje, iz razlik med zaporednimi posnetki.
 
-Frames are block-averaged 4x4 to suppress camera noise. Motion per frame = fraction of
-blocks whose change from the previous frame exceeds 6 x the robust noise level (from the
-median of all differences). A frame is active when that fraction exceeds `min_fraction`.
-The range spans the first to the last active frame, widened by `margin` frames.
-Saves analysis/<session>/checks/motion.png.
+Posnetki so povprečeni v blokih 4x4, da se zmanjša šum kamere. Gibanje na posnetek = delež
+blokov, katerih sprememba glede na prejšnji posnetek presega 6 x robustno raven šuma (iz
+mediane vseh razlik). Posnetek je aktiven, ko ta delež preseže `min_fraction`.
+Razpon sega od prvega do zadnjega aktivnega posnetka, razširjen za `margin` posnetkov.
+Shrani analysis/<seja>/checks/motion.png.
 
-Usage: .venv/bin/python scripts/find_motion.py CCW_snap1 [min_fraction margin]
+Uporaba: .venv/bin/python scripts/find_motion.py CCW_snap1 [min_fraction margin]
 """
 
 import sys
@@ -15,49 +15,49 @@ from common import analysis_dir, load_jpgs
 
 import matplotlib
 
-matplotlib.use("Agg")  # draw to files only, no window
+matplotlib.use("Agg")  # risanje samo v datoteke, brez okna
 import matplotlib.pyplot as plt
 import numpy as np
 
 DEFAULT_MIN_FRACTION = 0.005
 DEFAULT_MARGIN = 10
-BLOCK = 4  # block size in pixels for averaging
+BLOCK = 4  # velikost bloka za povprečenje v pikslih
 
 
 def block_average(frames: np.ndarray) -> np.ndarray:
-    """Average every BLOCK x BLOCK pixel block of every frame.
+    """Povpreči vsak blok BLOCK x BLOCK pikslov v vsakem posnetku.
 
-    Takes a (T, H, W) array, returns float32 (T, H // BLOCK, W // BLOCK).
-    Edge rows and columns that do not fill a whole block are dropped.
+    Sprejme tabelo (T, H, W), vrne float32 (T, H // BLOCK, W // BLOCK).
+    Robne vrstice in stolpci, ki ne zapolnijo celega bloka, so izpuščeni.
     """
     n_frames, height, width = frames.shape
     height_cut = height // BLOCK * BLOCK
     width_cut = width // BLOCK * BLOCK
     cropped = frames[:, :height_cut, :width_cut].astype(np.float32)
-    # Split each image axis into (number of blocks, BLOCK), then average over the BLOCK axes.
+    # Vsako os slike razdeli na (število blokov, BLOCK), nato povpreči po oseh BLOCK.
     split = cropped.reshape(n_frames, height_cut // BLOCK, BLOCK, width_cut // BLOCK, BLOCK)
     return split.mean(axis=(2, 4))
 
 
 def motion_range(frames: np.ndarray, min_fraction: float = DEFAULT_MIN_FRACTION,
                  margin: int = DEFAULT_MARGIN):
-    """Find the frames where the lamella moves.
+    """Poišče posnetke, v katerih se lamela giblje.
 
-    Takes uint8 frames (T, H, W). Returns (motion, threshold, frame_range):
-    motion (T,) = fraction of changed blocks per frame (0 for the first frame),
-    threshold = min_fraction, frame_range = (first, last), or None when nothing moves.
+    Sprejme posnetke uint8 (T, H, W). Vrne (motion, threshold, frame_range):
+    motion (T,) = delež spremenjenih blokov na posnetek (0 za prvi posnetek),
+    threshold = min_fraction, frame_range = (first, last) ali None, če se nič ne giblje.
     """
     blocks = block_average(frames)
-    differences = np.abs(np.diff(blocks, axis=0))  # change from the previous frame
-    # Robust standard deviation of the differences (1.4826 x median), about the camera noise.
+    differences = np.abs(np.diff(blocks, axis=0))  # sprememba glede na prejšnji posnetek
+    # Robustni standardni odklon razlik (1,4826 x mediana), približno šum kamere.
     noise = 1.4826 * np.median(differences)
     changed = differences > 6 * noise
     changed_fraction = changed.mean(axis=(1, 2))
-    # The first frame has no previous frame, so its motion is 0.
+    # Prvi posnetek nima prejšnjega, zato je njegovo gibanje 0.
     motion = np.concatenate([[0.0], changed_fraction])
 
     threshold = min_fraction
-    active = np.flatnonzero(motion > threshold)  # indices of the frames above the threshold
+    active = np.flatnonzero(motion > threshold)  # indeksi posnetkov nad pragom
     if len(active) == 0:
         return motion, threshold, None
     first = max(int(active[0]) - margin, 0)
@@ -66,7 +66,7 @@ def motion_range(frames: np.ndarray, min_fraction: float = DEFAULT_MIN_FRACTION,
 
 
 def save_motion_plot(path, session: str, motion: np.ndarray, threshold: float, frame_range):
-    """Plot motion per frame, the threshold and the active range (if any) to `path`."""
+    """Nariše gibanje po posnetkih, prag in aktivni razpon (če obstaja) v `path`."""
     fig, ax = plt.subplots(figsize=(8, 3))
     ax.plot(motion, lw=1, label="motion")
     ax.axhline(threshold, color="gray", ls="--", lw=1, label=f"threshold {threshold:.3f}")
@@ -80,7 +80,7 @@ def save_motion_plot(path, session: str, motion: np.ndarray, threshold: float, f
 
 
 def main(session: str, min_fraction: float = DEFAULT_MIN_FRACTION, margin: int = DEFAULT_MARGIN):
-    """Find the active range of `session`, save checks/motion.png and print the range."""
+    """Poišče aktivni razpon seje `session`, shrani checks/motion.png in izpiše razpon."""
     frames = load_jpgs(session)
     motion, threshold, frame_range = motion_range(frames, min_fraction, margin)
 

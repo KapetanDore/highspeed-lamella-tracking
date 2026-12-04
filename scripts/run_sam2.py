@@ -1,14 +1,14 @@
-"""SAM 2.1 video segmentation of front edge (label 1) and face (label 2).
+"""Video segmentacija SAM 2.1: sprednji rob (oznaka 1) in ploskev (oznaka 2).
 
-Clicks of one object on a frame are passed as negative clicks to the other object.
-Propagates forward and backward from the prompted frames.
-Frames are resized to 1024x1024 lazily, one at a time (LazyFrames), instead of
-SAM 2's default of preloading the whole session (~5 GB).
-`--pause` sleeps after each frame so the GPU has idle gaps for other apps (the Ghostty
-terminal renders on the same GPU and lags otherwise).
-Output: analysis/<session>/<out> (default sam2_labels.npz) with `labels` (T, H, W) uint8.
+Kliki enega objekta na posnetku se drugemu objektu podajo kot negativni kliki.
+Širjenje teče naprej in nazaj od posnetkov s kliki.
+Posnetki se na 1024x1024 povečajo sproti, enega po enega (LazyFrames), namesto da bi
+SAM 2 po privzetem naložil celo sejo vnaprej (~5 GB).
+`--pause` po vsakem posnetku počaka, da ima GPU premore za druge aplikacije (terminal
+Ghostty riše na istem GPU in sicer zamuja).
+Izhod: analysis/<seja>/<out> (privzeto sam2_labels.npz) z `labels` (T, H, W) uint8.
 
-Usage: .venv/bin/python scripts/run_sam2.py CCW_snap1 [first last] [--model tiny|small]
+Uporaba: .venv/bin/python scripts/run_sam2.py CCW_snap1 [first last] [--model tiny|small]
        [--pause 0.3] [--out sam2_labels.npz]
 """
 
@@ -17,7 +17,7 @@ import json
 import sys
 import time
 
-from common import (  # before torch
+from common import (  # pred torch
     MODELS,
     MemoryGuard,
     analysis_dir,
@@ -32,21 +32,21 @@ import torch
 from PIL import Image
 from sam2.build_sam import build_sam2_video_predictor
 
-MODEL_FILES = {  # name -> (config inside the sam2 package, checkpoint)
+MODEL_FILES = {  # ime -> (konfiguracija v paketu sam2, checkpoint)
     "tiny": ("configs/sam2.1/sam2.1_hiera_t.yaml", MODELS / "sam2.1_hiera_tiny.pt"),
     "small": ("configs/sam2.1/sam2.1_hiera_s.yaml", MODELS / "sam2.1_hiera_small.pt"),
 }
-OBJECTS = {1: "edge", 2: "face"}  # SAM 2 object id -> prompt layer name
-# ImageNet mean and std per RGB channel, shaped (3, 1, 1) to broadcast over an image.
+OBJECTS = {1: "edge", 2: "face"}  # id objekta SAM 2 -> ime plasti s kliki
+# Povprečje in standardni odklon ImageNet po kanalih RGB, oblika (3, 1, 1) za razširitev čez sliko.
 IMG_MEAN = torch.tensor([0.485, 0.456, 0.406])[:, None, None]
 IMG_STD = torch.tensor([0.229, 0.224, 0.225])[:, None, None]
 
 
 class LazyFrames:
-    """Sequence of SAM 2 input tensors, built only when a frame is accessed.
+    """Zaporedje vhodnih tenzorjev za SAM 2, ki nastanejo šele ob dostopu do posnetka.
 
-    Takes a uint8 (T, H, W) stack. Same preprocessing as
-    sam2.utils.misc._load_img_as_tensor followed by the normalisation.
+    Sprejme sklad uint8 (T, H, W). Enaka predobdelava kot
+    sam2.utils.misc._load_img_as_tensor, ki ji sledi normalizacija.
     """
 
     def __init__(self, frames: np.ndarray, image_size: int):
@@ -54,23 +54,23 @@ class LazyFrames:
         self.image_size = image_size
 
     def __len__(self):
-        """Return the number of frames."""
+        """Vrne število posnetkov."""
         return len(self.frames)
 
     def __getitem__(self, index):
-        """Return frame `index` as a normalised float tensor (3, image_size, image_size)."""
+        """Vrne posnetek `index` kot normaliziran float tenzor (3, image_size, image_size)."""
         size = (self.image_size, self.image_size)
         image = Image.fromarray(self.frames[index]).convert("RGB").resize(size)
         pixels = np.array(image) / 255.0
-        # permute: (H, W, 3) -> (3, H, W), the channel order torch expects
+        # permute: (H, W, 3) -> (3, H, W), vrstni red kanalov, ki ga pričakuje torch
         tensor = torch.from_numpy(pixels).permute(2, 0, 1).float()
         return (tensor - IMG_MEAN) / IMG_STD
 
 
 def collect_clicks(prompts: dict, first: int, last: int) -> dict:
-    """Group the edge and face clicks in frames first..last by frame and object.
+    """Združi klike edge in face v posnetkih od first do last po posnetku in objektu.
 
-    Returns {frame index relative to `first`: {object id: [(x, y), ...]}}.
+    Vrne {indeks posnetka glede na `first`: {id objekta: [(x, y), ...]}}.
     """
     clicks = {}
     for obj_id, name in OBJECTS.items():
@@ -82,9 +82,9 @@ def collect_clicks(prompts: dict, first: int, last: int) -> dict:
 
 
 def click_points_and_labels(frame_clicks: dict, obj_id: int):
-    """Return SAM 2 points and labels for one object on one frame.
+    """Vrne točke in oznake SAM 2 za en objekt na enem posnetku.
 
-    Its own clicks are positive (label 1); clicks of the other objects are negative (label 0).
+    Njegovi kliki so pozitivni (oznaka 1), kliki ostalih objektov negativni (oznaka 0).
     """
     positive = frame_clicks.get(obj_id, [])
     negative = []
@@ -97,11 +97,11 @@ def click_points_and_labels(frame_clicks: dict, obj_id: int):
 
 
 def logits_to_labels(logits: np.ndarray, obj_ids, height: int, width: int) -> np.ndarray:
-    """Turn SAM 2 logits (n_obj, H, W) into one label image (H, W) uint8.
+    """Pretvori logite SAM 2 (n_obj, H, W) v eno sliko oznak (H, W) uint8.
 
-    A pixel gets the id of the object with the highest logit, or 0 when no logit is above 0.
+    Piksel dobi id objekta z največjim logitom ali 0, ko noben logit ni nad 0.
     """
-    best_object = logits.argmax(axis=0)  # index into obj_ids per pixel
+    best_object = logits.argmax(axis=0)  # indeks v obj_ids za vsak piksel
     foreground = logits.max(axis=0) > 0
     id_array = np.array(obj_ids, dtype=np.uint8)
     labels = np.zeros((height, width), dtype=np.uint8)
@@ -111,7 +111,7 @@ def logits_to_labels(logits: np.ndarray, obj_ids, height: int, width: int) -> np
 
 def main(session: str, first: int | None = None, last: int | None = None,
          model: str = "tiny", pause: float = 0.3, out: str = "sam2_labels.npz"):
-    """Segment frames first..last of `session` and save the labels to analysis/<session>/<out>."""
+    """Segmentira posnetke od first do last seje `session` in shrani oznake v analysis/<seja>/<out>."""
     out_dir = analysis_dir(session)
     prompts = load_prompts(session)
     frames, first, last = load_frame_range(session, first, last)
@@ -125,14 +125,14 @@ def main(session: str, first: int | None = None, last: int | None = None,
     height, width = frames.shape[1:]
 
     def load_lazy_frames(**kwargs):
-        """Replacement for SAM 2's frame loader: returns (frames, height, width) without preloading."""
+        """Nadomestek nalagalnika posnetkov SAM 2: vrne (frames, height, width) brez nalaganja vnaprej."""
         return LazyFrames(frames, predictor.image_size), height, width
 
-    # init_state normally preloads every frame; replace its loader with the lazy one.
+    # init_state sicer vnaprej naloži vse posnetke; njegov nalagalnik zamenjamo s sprotnim.
     sam2_video.load_video_frames = load_lazy_frames
 
     start = time.time()
-    with MemoryGuard(), torch.inference_mode():  # inference_mode: no gradients, less memory
+    with MemoryGuard(), torch.inference_mode():  # inference_mode: brez gradientov, manj pomnilnika
         state = predictor.init_state(video_path="", offload_video_to_cpu=True)
         for t in sorted(clicks):
             frame_clicks = clicks[t]
@@ -153,7 +153,7 @@ def main(session: str, first: int | None = None, last: int | None = None,
 
     np.savez_compressed(out_dir / out, labels=result, first_frame=first,
                         objects=json.dumps(OBJECTS), model=model)
-    edge_pixels = (result == 1).sum(axis=(1, 2))  # edge pixels per frame
+    edge_pixels = (result == 1).sum(axis=(1, 2))  # pikslov roba na posnetek
     print(f"{model}, pause {pause} s: {len(frames)} frames in {time.time() - start:.0f} s -> {out}; "
           f"edge pixels per frame min/median/max = "
           f"{edge_pixels.min()}/{int(np.median(edge_pixels))}/{edge_pixels.max()}")

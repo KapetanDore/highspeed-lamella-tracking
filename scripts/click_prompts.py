@@ -1,17 +1,17 @@
-"""Place prompts in napari; saved to analysis/<session>/prompts.json on close.
+"""Klikanje točk v napari; ob zaprtju okna se shranijo v analysis/<seja>/prompts.json.
 
-Layers (napari points are (t, y, x)):
-  edge  - clicks on the front edge, any frames (SAM 2 object 1)
-  face  - clicks on the blurred face, any frames (SAM 2 object 2)
-  track - points along the front edge (CoTracker queries); may be on several frames,
-          with the same number of points and the same direction (root->tip or
-          tip->root) on each
+Plasti (točke v napari so (t, y, x)):
+  edge  - kliki na sprednji rob, na poljubnih posnetkih (objekt 1 za SAM 2)
+  face  - kliki na zamegljeno ploskev, na poljubnih posnetkih (objekt 2 za SAM 2)
+  track - točke vzdolž sprednjega roba (poizvedbe za CoTracker); lahko so na več posnetkih,
+          na vsakem z enakim številom točk in v isti smeri (koren->konica ali
+          konica->koren)
 
-A text overlay shows how many track points the current frame has and how many are
-still needed; each track point is labelled with its order on its frame.
-The required count is `n_points`, or else the largest count on any frame.
+Napis na sliki pokaže, koliko točk track ima trenutni posnetek in koliko jih še manjka;
+vsaka točka track ima oznako s svojim zaporedjem na svojem posnetku.
+Zahtevano število je `n_points`, sicer največje število na katerem koli posnetku.
 
-Usage: .venv/bin/python scripts/click_prompts.py CCW_snap1 [n_points]
+Uporaba: .venv/bin/python scripts/click_prompts.py CCW_snap1 [n_points]
 """
 
 import json
@@ -23,15 +23,15 @@ from common import analysis_dir, load_jpgs
 import napari
 import numpy as np
 
-LAYERS = {"edge": "yellow", "face": "dodgerblue", "track": "red"}  # layer name -> colour
+LAYERS = {"edge": "yellow", "face": "dodgerblue", "track": "red"}  # ime plasti -> barva
 
 
 def track_status(track_frames: np.ndarray, current: int, n_points: int | None) -> str:
-    """Return the overlay text: track point count on the current frame and on all frames.
+    """Vrne besedilo napisa: število točk track na trenutnem posnetku in na vseh posnetkih.
 
-    `track_frames` holds the frame of every track point, `current` is the frame shown.
+    `track_frames` vsebuje posnetek vsake točke track, `current` je prikazani posnetek.
     """
-    counts = Counter(track_frames.tolist())  # frame -> number of track points
+    counts = Counter(track_frames.tolist())  # posnetek -> število točk track
     if n_points:
         target = n_points
     else:
@@ -61,12 +61,12 @@ def track_status(track_frames: np.ndarray, current: int, n_points: int | None) -
 
 
 def point_order(track_frames: np.ndarray) -> np.ndarray:
-    """Return the order of every track point on its own frame (1, 2, 3, ...).
+    """Vrne zaporedje vsake točke track na njenem posnetku (1, 2, 3, ...).
 
-    napari keeps points in the order they were added, so this is the click order.
+    napari hrani točke v vrstnem redu dodajanja, zato je to vrstni red klikov.
     """
     order = np.zeros(len(track_frames), dtype=int)
-    seen = Counter()  # frame -> points counted so far
+    seen = Counter()  # posnetek -> do zdaj preštete točke
     for index, frame in enumerate(track_frames):
         seen[frame] += 1
         order[index] = seen[frame]
@@ -74,16 +74,16 @@ def point_order(track_frames: np.ndarray) -> np.ndarray:
 
 
 def prompts_to_napari(points: list) -> np.ndarray:
-    """Convert stored [[t, x, y], ...] to a napari (N, 3) array of (t, y, x)."""
+    """Pretvori shranjene [[t, x, y], ...] v tabelo napari (N, 3) z (t, y, x)."""
     rows = []
     for t, x, y in points:
         rows.append([t, y, x])
-    # reshape keeps the (0, 3) shape when there are no points
+    # reshape ohrani obliko (0, 3), ko točk ni
     return np.array(rows).reshape(-1, 3)
 
 
 def napari_to_prompts(data: np.ndarray) -> list:
-    """Convert a napari (N, 3) array of (t, y, x) to [[t, x, y], ...] with an int frame."""
+    """Pretvori tabelo napari (N, 3) z (t, y, x) v [[t, x, y], ...] s celoštevilskim posnetkom."""
     points = []
     for t, y, x in data:
         points.append([int(round(t)), float(x), float(y)])
@@ -91,7 +91,7 @@ def napari_to_prompts(data: np.ndarray) -> list:
 
 
 def main(session: str, n_points: int | None = None):
-    """Open napari with saved prompts of `session`; save all layers to prompts.json on close."""
+    """Odpre napari s shranjenimi kliki seje `session`; ob zaprtju shrani vse plasti v prompts.json."""
     out_dir = analysis_dir(session)
     frames = load_jpgs(session)
     prompts_path = out_dir / "prompts.json"
@@ -112,19 +112,19 @@ def main(session: str, n_points: int | None = None):
     overlay.font_size = 12
 
     def update(event=None):
-        """Refresh the order labels and the overlay text (called by napari on every change)."""
+        """Osveži oznake zaporedja in napis (napari jo pokliče ob vsaki spremembi)."""
         track_frames = np.round(track.data[:, 0]).astype(int)
         track.features = {"order": point_order(track_frames)}
         current_frame = viewer.dims.current_step[0]
         overlay.text = track_status(track_frames, current_frame, n_points)
 
-    update()  # features must exist before the text that uses them
+    update()  # features morajo obstajati, preden jih uporabi besedilo
     track.feature_defaults = {"order": 0}
     track.text = {"string": "{order}", "color": "white", "size": 9, "anchor": "upper_left"}
-    # connect: call update whenever the points change or the shown frame changes
+    # connect: pokliči update ob vsaki spremembi točk ali prikazanega posnetka
     track.events.data.connect(update)
     viewer.dims.events.current_step.connect(update)
-    napari.run()  # blocks until the window is closed
+    napari.run()  # čaka, dokler okno ni zaprto
 
     prompts = {}
     for name in LAYERS:
