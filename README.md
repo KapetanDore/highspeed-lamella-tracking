@@ -193,7 +193,12 @@ Result on macOS (M-series, MPS), 2026-12-09:
 - 255 s in total.
 
 GitHub Actions (`.github/workflows/pipeline-test.yml`) runs the same test on `windows-latest`
-(CPU) on every push to `main`. The CSV, JSON and GIF outputs are uploaded as an artifact.
+(CPU) on every push to `main` that changes `scripts/`, `tests/` or `requirements.txt`. The CSV,
+JSON and GIF outputs are uploaded as an artifact.
+
+First Windows run, 2026-12-09: 19/19 checks passed, with the same numbers as on macOS. The test
+took 36 min in total; SAM 2 alone took 35 min, about 13 s per frame on the CPU. Use an NVIDIA GPU
+(CUDA) for real sessions: on the CPU a 220-frame snap session takes about 50 min.
 
 ## Resources
 

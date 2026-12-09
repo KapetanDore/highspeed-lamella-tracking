@@ -2,10 +2,14 @@
 # See tests/run_pipeline_test.py. Outputs (CSV, overlay GIF) are uploaded as an artifact.
 name: pipeline-test
 
+# ~40 min on windows-latest (SAM 2 on CPU ~35 min), counted twice against the Actions minutes,
+# so it runs only when code, tests or dependencies change (or by hand: Actions -> Run workflow).
 on:
   push:
     branches: [main]
+    paths: ["scripts/**", "tests/**", "requirements.txt", ".github/workflows/**"]
   pull_request:
+    paths: ["scripts/**", "tests/**", "requirements.txt", ".github/workflows/**"]
   workflow_dispatch:
 
 jobs:
