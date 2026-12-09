@@ -27,6 +27,11 @@ from pathlib import Path
 
 import numpy as np
 
+# Windows: izpis v cev (GitHub Actions) sicer uporabi cp1252, ki nima č, š, ž (UnicodeEncodeError).
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 PROJECT = Path(__file__).resolve().parent.parent
 SCRIPTS = PROJECT / "scripts"
 

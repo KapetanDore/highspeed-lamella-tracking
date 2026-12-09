@@ -15,9 +15,15 @@ CCW: ležeča lamela je levo od korena, CW desno.
 
 import argparse
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
+
+# Windows: izpis v cev (GitHub Actions) sicer uporabi cp1252, ki nima č, š, ž (UnicodeEncodeError).
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 import tifffile
 from scipy import ndimage
 from scipy.interpolate import CubicSpline
