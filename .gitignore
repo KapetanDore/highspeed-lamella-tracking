@@ -13,6 +13,7 @@ models/
 
 # Generated outputs (the clicks of CCW_snap1 are in references/CCW_snap1.npz)
 analysis/
+analysis_py/
 
 # Large ilastik project files (binary, contain labels)
 *.ilp

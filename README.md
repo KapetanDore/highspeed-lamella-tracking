@@ -35,7 +35,7 @@ Odgovore shrani v `straightair.json`. `python scripts/configure.py --status` poz
 
 ## 3. Vsaka seja (`S=ime_seje`)
 
-| #   | Ukaz                                                                                               | output                                                    | User input                     |
+|     |                                                                                                    | output                                                    | User                           |
 | --- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------ |
 | 1   | `python scripts/export_frames.py $S`                                                               | TIFF v JPEG                                               |                                |
 | 2   | `python scripts/find_motion.py $S`                                                                 | aktivni del seje                                          |                                |
@@ -67,10 +67,9 @@ Celotne središčnice (50 točk na posnetek) so v `centerlines_fit2.npz`.
 
 `check_masks.py` izpiše NOT OK in po vrsti vpraša:
 
-1. ali odpre sliko sumljivih posnetkov;
-2. ali odpre pregled v napari;
-3. ali odpre orodje za klike: klikneš `edge` (rob) in `face` (ploskev) na 2 do 3 posnetkih in zapreš okno;
-4. ali požene SAM 2 iz klikov; nato maske samo preveri znova.
+1. / odpre sliko sumljivih posnetkov;
+2. / odpre orodje za klike: klikneš `edge` in `face` na 2 do 3 posnetkih in zapreš okno;
+3. / požene SAM 2 iz klikov potem maske preveri seenkrat
 
 ## 5. Nova referenca (kalibracija) (enkrat na sejo meritev)
 
