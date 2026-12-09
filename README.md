@@ -2,17 +2,50 @@
 
 ## 1. Inštalacija
 
+macOS / Linux:
+
 ```bash
 git clone https://github.com/kuncgregor/highspeed-lamella-tracking.git
 cd highspeed-lamella-tracking
 python -m venv .venv
-source .venv/bin/activate              # Windows: .venv\Scripts\Activate.ps1
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Na Windows najprej namestiš torch s podporo CUDA, nato `$env:SAM2_BUILD_CUDA = "0"` in šele potem `requirements.txt`
+### Windows z NVIDIA grafično kartico (CUDA)
 
-Uteži modela (~150 MB) v mapo `models/`:
+CUDA toolkita ni treba nameščati, PyTorch ima CUDA že v sebi. Potrebuješ:
+
+- **gonilnik NVIDIA**: `nvidia-smi` v PowerShellu mora zgoraj desno pokazati `CUDA Version: 13.2` ali več, sicer posodobi gonilnik (aplikacija NVIDIA ali nvidia.com/drivers);
+- **Python 3.12** s python.org (ob namestitvi obkljukaj *Add python.exe to PATH*);
+- **Git for Windows** (SAM 2 se namesti neposredno z GitHuba).
+
+V PowerShellu:
+
+```powershell
+git clone https://github.com/kuncgregor/highspeed-lamella-tracking.git
+cd highspeed-lamella-tracking
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1     # če zavrne: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+# 1. torch s CUDA, PRED requirements.txt
+pip install torch==2.15.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu132
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+
+# 2. ostalo, brez prevajanja CUDA dodatka SAM 2
+$env:SAM2_BUILD_CUDA = "0"
+pip install -r requirements.txt
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+```
+
+- Prvi `python -c` mora izpisati `True` in ime kartice. Če izpiše `False`, je problem v gonilniku.
+- Zadnji mora izpisati `2.15.0+cu132 True`. Če piše `+cpu` ali `False`, ponovi korak 1 z `--force-reinstall --no-deps`.
+- `SAM2_BUILD_CUDA=0` preskoči neobvezen CUDA dodatek SAM 2, ki bi ga sicer moral prevesti z Visual Studiom. Ta dodatek samo čisti majhne luknje v maskah, rezultati so uporabni tudi brez njega.
+- Skripte same izberejo GPU: `cuda` na Windows, `mps` na Macu, sicer `cpu`.
+
+### Uteži modela
+
+Uteži (~150 MB) v mapo `models/` (v PowerShellu napiši `curl.exe` namesto `curl`):
 
 ```bash
 mkdir models
