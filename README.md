@@ -43,12 +43,6 @@ models/sam2.1_hiera_small.pt   https://dl.fbaipublicfiles.com/segment_anything_2
 The device is chosen automatically: CUDA, then MPS, then CPU (`common.torch_device`).
 `ffmpeg` is not needed: GIFs use the binary bundled with `imageio-ffmpeg` if none is on `PATH`.
 
-Check the install (about 4 min on a Mac; 0 failed checks expected):
-
-```
-python tests/run_pipeline_test.py
-```
-
 ## Folders
 
 ```
@@ -68,7 +62,7 @@ data folder is set, the first script you run asks for it.
 Every script takes the session as a short name, a full folder name or a path. Raw folders are
 only read, never written.
 
-Environment variables override `straightair.json` (used by the test): `STRAIGHTAIR_DATA`,
+Environment variables override `straightair.json`: `STRAIGHTAIR_DATA`,
 `STRAIGHTAIR_ANALYSIS` (outputs), `STRAIGHTAIR_PREFIX`, `STRAIGHTAIR_MEMORY_GB` (RAM limit, default 7;
 heavy steps abort above it), `STRAIGHTAIR_NONINTERACTIVE=1`.
 
@@ -223,42 +217,6 @@ sessions, mean the masks are wrong in a way `check_masks.py` missed. Look at `ov
 
 `centerlines_fit2.npz`: `xy_mm`, `xy_px` (T, 50, 2), `theta_rad`, `kappa_per_mm` (T, 50), `s_mm` (50),
 `t_s`, `L_mm`, `half_width_mm`, raw and smoothed knot angles, fit options.
-
-## Test
-
-```
-python tests/run_pipeline_test.py [--skip-sam2]
-```
-
-It renders two synthetic sessions with a known shape, as Photron-like TIFFs with `.cihx`
-(`tests/make_synthetic_session.py`):
-- `syn_CCW_A`: 120 frames, CCW;
-- `syn_CW_B`: 120 frames, CW, different camera crop.
-
-Then it runs the pipeline and compares the results with the truth:
-- **Session A** uses the true masks. Checks: `check_masks` passes on them and fails on deliberately
-  broken masks; root, mirroring, L and tip error from `calibrate` and `refine2`; `overlay` writes
-  the mp4 and GIF.
-- **Session B**: a reference bundle is made from A (`make_reference.py`), and `run_sam2_ref.py`
-  runs with it on the active range from `find_motion.py`. This covers mirroring and the reference
-  shift. Checks: mask IoU against the truth, then the same checks as for A.
-
-Outputs go to `tests/_work/`; your output folder is not touched. The scripts run without questions.
-
-The shape family is the model's own (8-knot spline), so this tests the pipeline, not the model bias.
-
-Result on macOS (M-series, MPS), 2026-12-09:
-- **A:** tip error median 0.20 px, max 2.6 px; L exact.
-- **B:** SAM 2 IoU ≥ 0.97; reference shift dx -11 px, as constructed; tip error median 0.47 px, max 2.5 px.
-- 255 s in total.
-
-GitHub Actions (`.github/workflows/pipeline-test.yml`) runs the same test on `windows-latest`
-(CPU) on every push to `main` that changes `scripts/`, `tests/` or `requirements.txt`. The CSV,
-JSON and GIF outputs are uploaded as an artifact.
-
-First Windows run, 2026-12-09: 19/19 checks passed, with the same numbers as on macOS. The test
-took 36 min in total; SAM 2 alone took 35 min, about 13 s per frame on the CPU. Use an NVIDIA GPU
-(CUDA) for real sessions: on the CPU a 220-frame snap session takes about 50 min.
 
 ## Resources
 
