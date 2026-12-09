@@ -3,8 +3,8 @@
 ## 1. Inštalacija
 
 ```bash
-git clone https://github.com/kuncgregor/StraightAir.git
-cd StraightAir
+git clone https://github.com/kuncgregor/highspeed-lamella-tracking.git
+cd highspeed-lamella-tracking
 python -m venv .venv
 source .venv/bin/activate              # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
