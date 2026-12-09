@@ -48,9 +48,8 @@ NEIGHBOUR_WINDOW = 9  # posnetkov za lokalno mediano površine
 
 
 def frame_metrics(edge_mask, previous_mask, root_xy):
-    """Vrne meritve enega posnetka: površina, število kosov, delež največjega kosa,
-    razdalja do korena (px) in IoU s prejšnjim posnetkom (nan, če ga ni).
-    """
+    # Vrne meritve enega posnetka: površina, število kosov, delež največjega kosa, razdalja do korena (px)
+    # in IoU s prejšnjim posnetkom (nan, če ga ni).
     area = int(edge_mask.sum())
     # label() oštevilči povezane kose; bincount prešteje piksle vsakega kosa.
     pieces, piece_count = ndimage.label(edge_mask)
@@ -71,7 +70,7 @@ def frame_metrics(edge_mask, previous_mask, root_xy):
 
 
 def frame_flags(metrics, median_area, local_area, args, has_root):
-    """Vrne seznam zastavic posnetka (prazen = v redu). local_area = mediana površine sosednjih posnetkov."""
+    # Vrne seznam zastavic posnetka (prazen = v redu). local_area = mediana površine sosednjih posnetkov.
     area, _, main_fraction, root_distance, iou = metrics
     flags = []
     if area == 0:
@@ -90,7 +89,7 @@ def frame_flags(metrics, median_area, local_area, args, has_root):
 
 
 def frame_ranges(frames):
-    """Strne urejen seznam številk posnetkov v besedilo z razponi, npr. '120-125, 140'."""
+    # Strne urejen seznam številk posnetkov v besedilo z razponi, npr. '120-125, 140'.
     parts = []
     start = None
     previous = None
@@ -107,14 +106,14 @@ def frame_ranges(frames):
 
 
 def range_text(start, end):
-    """Vrne 'start' ali 'start-end'."""
+    # Vrne 'start' ali 'start-end'.
     if start == end:
         return str(start)
     return f"{start}-{end}"
 
 
 def save_montage(session, labels, first_frame, frames, flag_text, out_path):
-    """Shrani sliko posnetkov z obrisi mask (zeleno rob, rdeče ploskev) in zastavicami v naslovu."""
+    # Shrani sliko posnetkov z obrisi mask (zeleno rob, rdeče ploskev) in zastavicami v naslovu.
     jpg_dir = common.analysis_dir(session) / "jpg"
     column_count = 5
     row_count = (len(frames) + column_count - 1) // column_count
@@ -137,7 +136,7 @@ def save_montage(session, labels, first_frame, frames, flag_text, out_path):
 
 
 def main():
-    """Preveri maske seje, zapiše mask_qc.csv in sliko ter vrne izhodno kodo 0 ali 2."""
+    # Preveri maske seje, zapiše mask_qc.csv in sliko ter vrne izhodno kodo 0 ali 2.
     parser = argparse.ArgumentParser(description="Check SAM 2 masks frame by frame before the analysis")
     parser.add_argument("session")
     parser.add_argument("--file", default="sam2_labels.npz")
@@ -248,7 +247,7 @@ def main():
 
 
 def guide_fix(session, montage_path, flagged_frames, frame_numbers, labels_file):
-    """Vodi uporabnika skozi popravek: ogled, kliki v napari, SAM 2 iz klikov (vsak korak y/n)."""
+    # Vodi uporabnika skozi popravek: ogled, kliki v napari, SAM 2 iz klikov (vsak korak y/n).
     first = int(frame_numbers[0])
     last = int(frame_numbers[-1])
     print("To fix it: look at the flagged frames, click the edge on 2-3 of them, run SAM 2 from the clicks.")

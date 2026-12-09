@@ -26,11 +26,7 @@ BLOCK = 4  # velikost bloka za povprečenje v pikslih
 
 
 def block_average(frames: np.ndarray) -> np.ndarray:
-    """Povpreči vsak blok BLOCK x BLOCK pikslov v vsakem posnetku.
-
-    Sprejme tabelo (T, H, W), vrne float32 (T, H // BLOCK, W // BLOCK).
-    Robne vrstice in stolpci, ki ne zapolnijo celega bloka, so izpuščeni.
-    """
+    # Povpreči vsak blok BLOCK x BLOCK pikslov v vsakem posnetku.
     n_frames, height, width = frames.shape
     height_cut = height // BLOCK * BLOCK
     width_cut = width // BLOCK * BLOCK
@@ -42,12 +38,8 @@ def block_average(frames: np.ndarray) -> np.ndarray:
 
 def motion_range(frames: np.ndarray, min_fraction: float = DEFAULT_MIN_FRACTION,
                  margin: int = DEFAULT_MARGIN):
-    """Poišče posnetke, v katerih se lamela giblje.
-
-    Sprejme posnetke uint8 (T, H, W). Vrne (motion, threshold, frame_range):
-    motion (T,) = delež spremenjenih blokov na posnetek (0 za prvi posnetek),
-    threshold = min_fraction, frame_range = (first, last) ali None, če se nič ne giblje.
-    """
+    # Poišče posnetke, v katerih se lamela giblje.
+    # Vrne (delež spremenjenih blokov na posnetek, prag, (first, last) ali None).
     blocks = block_average(frames)
     differences = np.abs(np.diff(blocks, axis=0))  # sprememba glede na prejšnji posnetek
     # Robustni standardni odklon razlik (1,4826 x mediana), približno šum kamere.
@@ -67,7 +59,7 @@ def motion_range(frames: np.ndarray, min_fraction: float = DEFAULT_MIN_FRACTION,
 
 
 def save_motion_plot(path, session: str, motion: np.ndarray, threshold: float, frame_range):
-    """Nariše gibanje po posnetkih, prag in aktivni razpon (če obstaja) v `path`."""
+    # Nariše gibanje po posnetkih, prag in aktivni razpon (če obstaja) v `path`.
     fig, ax = plt.subplots(figsize=(8, 3))
     ax.plot(motion, lw=1, label="motion")
     ax.axhline(threshold, color="gray", ls="--", lw=1, label=f"threshold {threshold:.3f}")
@@ -81,7 +73,7 @@ def save_motion_plot(path, session: str, motion: np.ndarray, threshold: float, f
 
 
 def main(session: str, min_fraction: float = DEFAULT_MIN_FRACTION, margin: int = DEFAULT_MARGIN):
-    """Poišče aktivni razpon seje `session`, shrani checks/motion.png in izpiše razpon."""
+    # Poišče aktivni razpon seje `session`, shrani checks/motion.png in izpiše razpon.
     frames = load_jpgs(session)
     motion, threshold, frame_range = motion_range(frames, min_fraction, margin)
 

@@ -45,13 +45,12 @@ MIN_IOU_SAM2 = 0.85
 
 
 class Checks:
-    """Zbira rezultate preverb in jih izpisuje sproti."""
-
+    # Zbira rezultate preverb in jih izpisuje sproti.
     def __init__(self):
         self.failed = []
 
     def check(self, name, passed, detail):
-        """Zapiše eno preverbo: PASS ali FAIL z opisom."""
+        # Zapiše eno preverbo: PASS ali FAIL z opisom.
         status = "PASS"
         if not passed:
             status = "FAIL"
@@ -60,10 +59,7 @@ class Checks:
 
 
 def run_script(script, arguments, environment, allowed_codes=(0,)):
-    """Požene scripts/<script> z danim okoljem, izpiše izhod in vrne izhodno kodo.
-
-    Sproži RuntimeError, če koda ni med allowed_codes.
-    """
+    # Požene scripts/<script> z danim okoljem, izpiše izhod in vrne izhodno kodo.
     command = [sys.executable, str(SCRIPTS / script)] + [str(argument) for argument in arguments]
     print(f"\n$ {script} {' '.join(str(argument) for argument in arguments)}", flush=True)
     started = time.time()
@@ -79,20 +75,20 @@ def run_script(script, arguments, environment, allowed_codes=(0,)):
 
 
 def make_session(work, name, extra_arguments):
-    """Ustvari umetno sejo z make_synthetic_session.py in vrne njeno resnico (npz)."""
+    # Ustvari umetno sejo z make_synthetic_session.py in vrne njeno resnico (npz).
     command = [sys.executable, str(PROJECT / "tests" / "make_synthetic_session.py"), str(work / "data"), name]
     subprocess.run(command + extra_arguments, check=True)
     return np.load(work / "data" / f"{name}_truth.npz")
 
 
 def write_labels(path, labels):
-    """Zapiše oznake v obliki sam2_labels.npz (kot run_sam2.py)."""
+    # Zapiše oznake v obliki sam2_labels.npz (kot run_sam2.py).
     np.savez_compressed(path, labels=labels, first_frame=0, objects=json.dumps({1: "edge", 2: "face"}),
                         model="truth")
 
 
 def tip_errors(analysis, name, truth):
-    """Vrne razdalje (px) med konico modela (frames_fit2.csv) in pravo konico za vse posnetke s qc_ok=1."""
+    # Vrne razdalje (px) med konico modela (frames_fit2.csv) in pravo konico za vse posnetke s qc_ok=1.
     errors = []
     with open(analysis / name / "frames_fit2.csv", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
@@ -105,7 +101,7 @@ def tip_errors(analysis, name, truth):
 
 
 def check_fit(checks, analysis, name, truth, kind):
-    """Preveri calibrate in refine2 seje proti resnici: koren, zrcaljenje, L, konica."""
+    # Preveri calibrate in refine2 seje proti resnici: koren, zrcaljenje, L, konica.
     calibration = json.loads((analysis / name / "calibration.json").read_text(encoding="utf-8"))
     root_error = math.dist(calibration["root_xy_px"], truth["root_xy_px"])
     checks.check(f"{name} root", root_error <= ROOT_TOLERANCE_PX,
@@ -128,7 +124,7 @@ def check_fit(checks, analysis, name, truth, kind):
 
 
 def mask_iou(labels, truth_labels):
-    """Vrne IoU maske roba (oznaka 1) za vsak posnetek."""
+    # Vrne IoU maske roba (oznaka 1) za vsak posnetek.
     values = []
     for predicted, true in zip(labels, truth_labels):
         predicted_edge = predicted == 1
@@ -138,7 +134,7 @@ def mask_iou(labels, truth_labels):
 
 
 def main():
-    """Pripravi umetne seje, požene verigo in izpiše povzetek preverb."""
+    # Pripravi umetne seje, požene verigo in izpiše povzetek preverb.
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--work", default=str(PROJECT / "tests" / "_work"))
     parser.add_argument("--skip-sam2", action="store_true", help="brez SAM 2 (seja B)")

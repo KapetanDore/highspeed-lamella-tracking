@@ -61,8 +61,7 @@ CONTOUR_POINTS = 150  # točk obrisa maske za ostanek pokritosti
 
 
 class FitOptions:
-    """Nastavitve prileganja (privzete vrednosti so priporočena različica v2)."""
-
+    # Nastavitve prileganja (privzete vrednosti so priporočena različica v2).
     def __init__(self):
         self.knots = 8
         self.smoothness = 8.0  # px ostanka na radian druge razlike phi med vozlišči
@@ -75,7 +74,7 @@ class FitOptions:
 
 
 def is_near_vertical(mask):
-    """Vrne True, ko je maska skoraj pokončna (širina < VERTICAL_ASPECT x višina)."""
+    # Vrne True, ko je maska skoraj pokončna (širina < VERTICAL_ASPECT x višina).
     if mask is None or not mask.any():
         return False
     rows = np.nonzero(mask.any(axis=1))[0]
@@ -86,12 +85,8 @@ def is_near_vertical(mask):
 
 
 def find_base_root(masks):
-    """Poišče koren na dnu stoječe lamele.
-
-    Sprejme seznam očiščenih mask (ali None). Uporabi samo skoraj pokončne posnetke.
-    Vrne (x, y) px, polovico širine traku 10 do 30 px nad dnom (px) in število uporabljenih posnetkov.
-    Vrne (None, None, 0), če ni nobenega uporabnega posnetka.
-    """
+    # Poišče koren na dnu stoječe lamele.
+    # Vrne (x, y), pol širine traku, število posnetkov; (None, None, 0), če lamela nikjer ne stoji.
     mid_x_values = []
     bottom_values = []
     half_width_values = []
@@ -122,7 +117,7 @@ def find_base_root(masks):
 
 
 def mask_contour_points(mask, count=CONTOUR_POINTS):
-    """Vrne (count, 2) točk (x, y) px enakomerno po najdaljšem obrisu maske."""
+    # Vrne (count, 2) točk (x, y) px enakomerno po najdaljšem obrisu maske.
     # find_contours vrne obrise kot (vrstica, stolpec) na meji 0,5 med 0 in 1.
     contours = measure.find_contours(mask.astype(float), 0.5)
     longest = max(contours, key=len)
@@ -135,7 +130,7 @@ def mask_contour_points(mask, count=CONTOUR_POINTS):
 
 
 def model_outline(curve, normals, half_width):
-    """Vrne točke obrisa modela: oba boka ter ploskvi na korenu in konici (po 10 točk)."""
+    # Vrne točke obrisa modela: oba boka ter ploskvi na korenu in konici (po 10 točk).
     left = curve + half_width * normals
     right = curve - half_width * normals
     weights = np.linspace(0, 1, 10)[:, None]
@@ -145,10 +140,8 @@ def model_outline(curve, normals, half_width):
 
 
 def cover_residuals(curve, normals, half_width, contour_xy):
-    """Vrne razdaljo (px) od vsake točke obrisa maske do najbližje točke obrisa modela.
-
-    Brez tega ostanka se model lahko zvije v zanko znotraj maske (boka sta v maski, a maska ni pokrita).
-    """
+    # Vrne razdaljo (px) od vsake točke obrisa maske do najbližje točke obrisa modela.
+    # Brez tega se model z vpetim korenom zvije v zanko znotraj maske.
     outline = model_outline(curve, normals, half_width)
     # Razlike vseh parov (obris maske x obris modela), nato najmanjša razdalja za vsako točko maske.
     dx = contour_xy[:, 0][:, None] - outline[:, 0][None, :]
@@ -157,17 +150,14 @@ def cover_residuals(curve, normals, half_width, contour_xy):
 
 
 def knot_angles_from_params(params, options):
-    """Vrne smeri phi v vseh vozliščih: pri vpetem korenu je prvo vozlišče fiksno."""
+    # Vrne smeri phi v vseh vozliščih: pri vpetem korenu je prvo vozlišče fiksno.
     if options.clamp_root:
         return np.concatenate([[options.clamp_angle], params])
     return np.asarray(params)
 
 
 def model_curve(knot_angles, length, root_xy):
-    """Vrne središčnico (CURVE_SAMPLES, 2) px, phi v vzorcih, lok s in zlepek phi(s).
-
-    Enako kot refine.model_curve, le da vrne še zlepek (za odvod phi).
-    """
+    # Vrne središčnico (CURVE_SAMPLES, 2) px, phi v vzorcih, lok s in zlepek phi(s).
     knot_s = np.linspace(0, length, len(knot_angles))
     # CubicSpline: gladka krivulja phi(s) skozi vrednosti v vozliščih.
     angle_curve = CubicSpline(knot_s, knot_angles, bc_type="natural")
@@ -183,10 +173,7 @@ def model_curve(knot_angles, length, root_xy):
 
 
 def side_residuals(knot_angles, length, half_width, root_xy, distance_map, options):
-    """Vrne ostanke obeh bokov (px) za primerjani del dolžine.
-
-    V korenskem delu je ostanek boka, ki je zunaj maske (negativna razdalja), utežen manj.
-    """
+    # Vrne ostanke obeh bokov (px) za primerjani del dolžine.
     curve, angles, arc, _ = model_curve(knot_angles, length, root_xy)
     normals = np.column_stack([-np.sin(angles), np.cos(angles)])
     compared = arc >= options.ignore_root * length
@@ -203,9 +190,8 @@ def side_residuals(knot_angles, length, half_width, root_xy, distance_map, optio
 
 
 def side_rms_parts(knot_angles, length, half_width, root_xy, distance_map):
-    """Vrne povprečno odstopanje bokov od roba maske (px) na prostem delu (s >= ROOT_REGION_FRACTION L)
-    in v korenskem delu, brez uteži. Za QC in poročanje.
-    """
+    # Vrne povprečno odstopanje bokov od roba maske (px) na prostem delu (s >= ROOT_REGION_FRACTION L) in v
+    # korenskem delu, brez uteži. Za QC in poročanje.
     curve, angles, arc, _ = model_curve(knot_angles, length, root_xy)
     normals = np.column_stack([-np.sin(angles), np.cos(angles)])
     left = sample_image(distance_map, curve + half_width * normals)
@@ -217,10 +203,7 @@ def side_rms_parts(knot_angles, length, half_width, root_xy, distance_map):
 
 
 def model_residuals(params, length, half_width, root_xy, frame_data, options, previous_angles):
-    """Vrne vse ostanke modela v px: boka, konica, pokritost, gladkost, prosti konec, čas.
-
-    frame_data: (predznačena razdalja do roba maske, točke obrisa maske).
-    """
+    # Vrne vse ostanke modela v px: boka, konica, pokritost, gladkost, prosti konec, čas.
     distance_map, contour_xy = frame_data
     knot_angles = knot_angles_from_params(params, options)
     sides, tip = side_residuals(knot_angles, length, half_width, root_xy, distance_map, options)
@@ -240,7 +223,7 @@ def model_residuals(params, length, half_width, root_xy, frame_data, options, pr
 
 
 def numeric_jacobian(residuals, params, step=1e-6):
-    """Vrne Jacobijevo matriko (ostanki x parametri) funkcije residuals z odvodom naprej."""
+    # Vrne Jacobijevo matriko (ostanki x parametri) funkcije residuals z odvodom naprej.
     base = residuals(params)
     jacobian = np.zeros((len(base), len(params)))
     for index in range(len(params)):
@@ -251,13 +234,8 @@ def numeric_jacobian(residuals, params, step=1e-6):
 
 
 def tip_sigma_px(result, residuals, length, root_xy, options):
-    """Oceni negotovost lege konice (px, 1 sigma) iz Jacobijeve matrike prileganja.
-
-    Kovarianca parametrov = (J^T J)^-1 * s^2, s^2 = vsota kvadratov ostankov / prostostne stopnje,
-    prenesena na konico z numeričnim odvodom. J in ostanki so brez robustne cenilke soft_l1
-    (result.jac in result.cost sta z njo pomanjšana pri slabo prilegajočih se posnetkih,
-    zato bi bila sigma tam preoptimistična).
-    """
+    # Oceni negotovost lege konice (px, 1 sigma) iz Jacobijeve matrike prileganja.
+    # J in ostanki brez robustne cenilke soft_l1, sicer je sigma pri slabih posnetkih preoptimistična.
     jacobian = numeric_jacobian(residuals, result.x)
     dof = max(len(result.fun) - len(result.x), 1)
     variance_scale = float(np.sum(result.fun**2)) / dof  # result.fun = ostanki brez cenilke
@@ -278,13 +256,8 @@ def tip_sigma_px(result, residuals, length, root_xy, options):
 
 def fit_frame(frame_data, root_xy, start_angles, length, half_width, free_size, options, previous_angles,
               size_limits=None):
-    """Prilega model enemu posnetku.
-
-    size_limits: (L min, L max, h min, h max) v px, samo pri free_size.
-
-    Vrne (phi v vozliščih, L, h, rms bokov px, sigma konice px).
-    free_size=True: L in h sta prosta (prvi prehod).
-    """
+    # Prilega model enemu posnetku.
+    # Vrne (phi v vozliščih, L, h, rms bokov px, sigma konice px); free_size: L in h prosta.
     if options.clamp_root:
         start = np.array(start_angles[1:], dtype=float)
     else:
@@ -292,7 +265,7 @@ def fit_frame(frame_data, root_xy, start_angles, length, half_width, free_size, 
     free_count = len(start)
 
     def residuals(params):
-        """Ostanki za least_squares iz vektorja parametrov."""
+        # Ostanki za least_squares iz vektorja parametrov.
         if free_size:
             return model_residuals(params[:free_count], params[free_count], params[free_count + 1],
                                    root_xy, frame_data, options, previous_angles)
@@ -321,10 +294,7 @@ def fit_frame(frame_data, root_xy, start_angles, length, half_width, free_size, 
 
 
 def initial_guess(mask, root_xy, options):
-    """Začetni približek: vpeta smer v korenu, nato ravno proti najbolj oddaljenemu delu maske.
-
-    Vrne (phi v vozliščih, L, h) v px.
-    """
+    # Začetni približek: vpeta smer v korenu, nato ravno proti najbolj oddaljenemu delu maske.
     rows, cols = np.nonzero(mask)
     distance = np.hypot(cols - root_xy[0], rows - root_xy[1])
     far = np.argmax(distance)
@@ -338,11 +308,7 @@ def initial_guess(mask, root_xy, options):
 
 def fit_sequence(frame_data_list, order, root_xy, length, half_width, start_angles, free_size, options, temporal,
                  size_limits=None):
-    """Prilega posnetke v danem vrstnem redu; vsak začne iz rešitve prejšnjega.
-
-    temporal=True: kazen za razliko od rešitve prejšnjega posnetka v tem vrstnem redu.
-    Vrne tabele phi (T, K), L (T), h (T), rms (T), sigma konice (T).
-    """
+    # Prilega posnetke v danem vrstnem redu; vsak začne iz rešitve prejšnjega.
     frame_count = len(frame_data_list)
     all_angles = np.full((frame_count, options.knots), np.nan)
     lengths = np.full(frame_count, np.nan)
@@ -372,12 +338,8 @@ def fit_sequence(frame_data_list, order, root_xy, length, half_width, start_angl
 
 
 def fit_session(frame_data_list, root_xy, first_mask, options, size_frames=None, size_mask=None):
-    """Celotno prileganje seje: prvi prehod (L, h prosta), drugi prehod naprej in nazaj v času.
-
-    size_frames: indeksi posnetkov za prvi prehod (npr. skoraj pokončni, kjer je trak čist),
-    size_mask: maska prvega od njih za začetni približek. None = vsi posnetki od prvega naprej.
-    Vrne slovar z phi (T, K), L, h, rms, sigma konice in L, h iz prvega prehoda.
-    """
+    # Celotno prileganje seje: prvi prehod (L, h prosta), drugi prehod naprej in nazaj v času.
+    # Vrne slovar: phi (T, K), L, h, rms, sigma konice ter L, h iz prvega prehoda.
     frame_count = len(frame_data_list)
     forward = list(range(frame_count))
     if size_frames is None or len(size_frames) == 0:
@@ -428,7 +390,7 @@ def fit_session(frame_data_list, root_xy, first_mask, options, size_frames=None,
 
 
 def valid_runs(valid):
-    """Vrne seznam (začetek, konec) neprekinjenih kosov True v tabeli valid (konec ni vključen)."""
+    # Vrne seznam (začetek, konec) neprekinjenih kosov True v tabeli valid (konec ni vključen).
     runs = []
     start = None
     for index, is_valid in enumerate(valid):
@@ -443,12 +405,8 @@ def valid_runs(valid):
 
 
 def smooth_in_time(all_angles, window):
-    """Zgladi phi v vsakem vozlišču po času (Savitzky-Golay, red 2). window < 3 pomeni brez glajenja.
-
-    Posnetki brez maske (vrstica NaN) ostanejo NaN. Vsak neprekinjen kos veljavnih posnetkov
-    zgladimo posebej, sicer bi se NaN razširil na vse posnetke za njim. Kos, krajši od okna,
-    ostane nezglajen.
-    """
+    # Zgladi phi v vsakem vozlišču po času (Savitzky-Golay, red 2). window < 3 pomeni brez glajenja.
+    # Vsak kos veljavnih posnetkov posebej, da se NaN praznega posnetka ne razširi naprej.
     smooth = all_angles.copy()
     if window < 3:
         return smooth
@@ -462,7 +420,7 @@ def smooth_in_time(all_angles, window):
 
 
 def lab_angles(image_angles, calibration):
-    """Pretvori smeri phi (rad, slika: y dol) v kote theta glede na tla (rad, y gor, CCW zrcaljeno)."""
+    # Pretvori smeri phi (rad, slika: y dol) v kote theta glede na tla (rad, y gor, CCW zrcaljeno).
     direction_x = np.cos(image_angles)
     direction_y = -np.sin(image_angles)  # y slike kaže dol
     floor = calibration["floor_angle_rad"]
@@ -475,7 +433,7 @@ def lab_angles(image_angles, calibration):
 
 
 def curvature_sign(calibration):
-    """Predznak, s katerim dphi/ds slike postane dtheta/ds v laboratorijskih koordinatah."""
+    # Predznak, s katerim dphi/ds slike postane dtheta/ds v laboratorijskih koordinatah.
     sign = -1.0  # obrat osi y
     if calibration["mirror_x"]:
         sign = -sign
@@ -483,13 +441,8 @@ def curvature_sign(calibration):
 
 
 def contact_end(line_px, half_width, calibration):
-    """Vrne lok (px) konca stika s tlemi: najbolj oddaljena točka od korena, ki je še na tleh.
-
-    Točka je na tleh, ko je središčnica največ h + CONTACT_TOLERANCE_PX nad tlemi (koren je na tleh).
-    Višina je merjena pravokotno na tla (y v mm iz px_to_mm, upošteva nagib tal), nazaj v px.
-    Prvih 20 % dolžine ne štejemo, ker je koren vedno ob tleh.
-    Vrne nan, če se lamela tal ne dotika.
-    """
+    # Vrne lok (px) konca stika s tlemi: najbolj oddaljena točka od korena, ki je še na tleh.
+    # Višina pravokotno na tla, prvih 20 % dolžine izpuščenih; nan, če se lamela tal ne dotika.
     height_above_root = px_to_mm(line_px, calibration)[:, 1] * calibration["px_per_mm"]
     on_floor = height_above_root <= half_width + CONTACT_TOLERANCE_PX
     steps = np.hypot(np.diff(line_px[:, 0]), np.diff(line_px[:, 1]))
@@ -502,7 +455,7 @@ def contact_end(line_px, half_width, calibration):
 
 
 def main():
-    """Prilega model v2 vsem posnetkom seje in zapiše centerlines_<tag>.npz, frames_<tag>.csv."""
+    # Prilega model v2 vsem posnetkom seje in zapiše centerlines_<tag>.npz, frames_<tag>.csv.
     parser = argparse.ArgumentParser(description="Strip model fit (v2) -> centerlines_fit2.npz, frames_fit2.csv")
     parser.add_argument("session")
     parser.add_argument("--points", type=int, default=50, help="output points along the centerline")

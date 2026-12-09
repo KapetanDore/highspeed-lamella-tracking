@@ -28,7 +28,7 @@ STEPS = [
 
 
 def step_text(out_dir, name, file_name):
-    """Vrne kratko oznako stanja koraka za tabelo ('ok', '-', pri preverbi mask 'OK'/'FAIL')."""
+    # Vrne kratko oznako stanja koraka za tabelo ('ok', '-', pri preverbi mask 'OK'/'FAIL').
     path = out_dir / file_name
     if not path.exists():
         return "-"
@@ -46,7 +46,7 @@ def step_text(out_dir, name, file_name):
 
 
 def print_status():
-    """Izpiše tabelo sej in narejenih korakov."""
+    # Izpiše tabelo sej in narejenih korakov.
     data_folder = common.data_dir()
     prefix = common.session_prefix()
     sessions = common.find_sessions(data_folder)
@@ -72,7 +72,7 @@ def print_status():
 
 
 def main():
-    """Vpraša za mape (razen z --status) in izpiše stanje sej."""
+    # Vpraša za mape (razen z --status) in izpiše stanje sej.
     parser = argparse.ArgumentParser(description="Choose the data and output folders; show session status")
     parser.add_argument("--status", action="store_true", help="only show the session status")
     args = parser.parse_args()

@@ -45,10 +45,7 @@ FACE_LABEL = 2
 
 
 def session_lies_left(session):
-    """Vrne True/False, ali ležeča lamela leži levo od korena, ali None, če ni znano.
-
-    Najprej calibration.json (mirror_x), nato ime seje (CCW = levo, CW = desno).
-    """
+    # Vrne True/False, ali ležeča lamela leži levo od korena, ali None, če ni znano.
     calibration_path = common.analysis_dir(session) / "calibration.json"
     if calibration_path.exists():
         return bool(json.loads(calibration_path.read_text(encoding="utf-8"))["mirror_x"])
@@ -61,7 +58,7 @@ def session_lies_left(session):
 
 
 def references_from_session(session, frames):
-    """Prebere reference iz obdelane seje (jpg/ in sam2_labels.npz). Vrne slovar kot paket."""
+    # Prebere reference iz obdelane seje (jpg/ in sam2_labels.npz). Vrne slovar kot paket.
     out_dir = common.analysis_dir(session)
     labels_path = out_dir / "sam2_labels.npz"
     if not labels_path.exists():
@@ -103,7 +100,7 @@ def references_from_session(session, frames):
 
 
 def load_reference(ref, frames):
-    """Vrne slovar referenc iz paketa .npz ali iz obdelane seje (ime seje + frames)."""
+    # Vrne slovar referenc iz paketa .npz ali iz obdelane seje (ime seje + frames).
     if ref.endswith(".npz"):
         path = Path(ref)
         if not path.is_absolute() and not path.exists():
@@ -130,7 +127,7 @@ def load_reference(ref, frames):
 
 
 def bundle_info(path):
-    """Vrne kratke podatke o paketu za seznam: ime, vir, posnetki, stran, velikost slike, opis, datum."""
+    # Vrne kratke podatke o paketu za seznam: ime, vir, posnetki, stran, velikost slike, opis, datum.
     bundle = np.load(path)
     note = ""
     if "note" in bundle.files:
@@ -155,7 +152,7 @@ def bundle_info(path):
 
 
 def list_references():
-    """Vrne podatke o vseh paketih v references/ (urejeno po imenu)."""
+    # Vrne podatke o vseh paketih v references/ (urejeno po imenu).
     infos = []
     if not REFERENCES_DIR.is_dir():
         return infos
@@ -165,7 +162,7 @@ def list_references():
 
 
 def print_references(infos):
-    """Izpiše oštevilčen seznam referenc."""
+    # Izpiše oštevilčen seznam referenc.
     print(f"{'#':>3s}  {'name':22s} {'source':14s} {'frames':16s} {'lies':6s} {'size':8s} {'created':11s} note")
     for number, info in enumerate(infos, start=1):
         frames_text = " ".join(str(frame) for frame in info["frames"])
@@ -174,10 +171,7 @@ def print_references(infos):
 
 
 def choose_reference():
-    """Vrne pot do izbrane reference: edina, izbrana v terminalu ali privzeta (neinteraktivno).
-
-    Konča z navodilom, če v references/ ni nobenega paketa.
-    """
+    # Vrne pot do izbrane reference: edina, izbrana v terminalu ali privzeta (neinteraktivno).
     infos = list_references()
     if len(infos) == 0:
         sys.exit(f"No reference bundles in {REFERENCES_DIR}. Make one: python scripts/make_reference.py "
@@ -208,7 +202,7 @@ def choose_reference():
 
 
 def save_preview(reference, path):
-    """Shrani sliko referenčnih posnetkov z obrisi mask (zeleno rob, rdeče ploskev) in korenom."""
+    # Shrani sliko referenčnih posnetkov z obrisi mask (zeleno rob, rdeče ploskev) in korenom.
     count = len(reference["images"])
     figure, axes = plt.subplots(1, count, figsize=(4 * count, 3.8), squeeze=False)
     for axis, image, frame_labels, frame in zip(axes[0], reference["images"], reference["labels"],
@@ -227,7 +221,7 @@ def save_preview(reference, path):
 
 
 def main():
-    """Zbere reference iz seje in jih zapiše v paket .npz s sliko za pregled."""
+    # Zbere reference iz seje in jih zapiše v paket .npz s sliko za pregled.
     parser = argparse.ArgumentParser(description="Reference bundle for run_sam2_ref.py from a checked session")
     parser.add_argument("session", nargs="?", help="checked session (masks in sam2_labels.npz)")
     parser.add_argument("--frames", type=int, nargs="+", default=DEFAULT_FRAMES,

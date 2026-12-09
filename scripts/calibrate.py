@@ -38,10 +38,7 @@ DEFAULT_PX_PER_MM = 60.0  # približno: ~250 px na ~4 mm (iz spomina), dokler ni
 
 
 def read_cihx_value(session, tag):
-    """Vrne besedilo prve oznake <tag> v datoteki .cihx seje ali None, če datoteke ali oznake ni.
-
-    .cihx ima pred XML binarno glavo, zato jo beremo kot bajte in dekodiramo popustljivo.
-    """
+    # Vrne besedilo prve oznake <tag> v datoteki .cihx seje ali None, če datoteke ali oznake ni.
     cihx_paths = list(common.session_dir(session).glob("*.cihx"))
     if len(cihx_paths) == 0:
         return None
@@ -53,7 +50,7 @@ def read_cihx_value(session, tag):
 
 
 def camera_timing(session, args):
-    """Vrne (posnetkov na sekundo, skipFrame, startFrame, vir): iz argumentov, .cihx ali vprašanja."""
+    # Vrne (posnetkov na sekundo, skipFrame, startFrame, vir): iz argumentov, .cihx ali vprašanja.
     if args.fps is not None:
         return args.fps, args.skip_frame, 0, "argument"
     record_rate = read_cihx_value(session, "recordRate")  # posnetkov na sekundo kamere
@@ -73,7 +70,7 @@ def camera_timing(session, args):
 
 
 def root_clicks_median(prompts):
-    """Vrne mediano (x, y) px vseh klikov `root` in njihov razpon v px, ali (None, None)."""
+    # Vrne mediano (x, y) px vseh klikov `root` in njihov razpon v px, ali (None, None).
     clicks = prompts.get("root", [])
     if len(clicks) == 0:
         return None, None
@@ -86,7 +83,7 @@ def root_clicks_median(prompts):
 
 
 def floor_y_at(prompts, x_value):
-    """Vrne y px črte tal (skozi dva klika `floor`) pri danem x ali None, če klikov ni."""
+    # Vrne y px črte tal (skozi dva klika `floor`) pri danem x ali None, če klikov ni.
     clicks = prompts.get("floor", [])
     if len(clicks) < 2:
         return None
@@ -97,8 +94,8 @@ def floor_y_at(prompts, x_value):
 
 
 def edge_half_width_px(session):
-    """Vrne polovico debeline traku sprednjega roba v px: mediana po posnetkih največje
-    razdalje od notranjosti maske do njenega roba. None, če mask še ni."""
+    # Vrne polovico debeline traku sprednjega roba v px: mediana po posnetkih največje razdalje od
+    # notranjosti maske do njenega roba. None, če mask še ni.
     labels_path = common.analysis_dir(session) / "sam2_labels.npz"
     if not labels_path.exists():
         return None
@@ -114,10 +111,7 @@ def edge_half_width_px(session):
 
 
 def root_from_cotracker(session):
-    """Oceni koren kot mediano CoTracker točke, ki se v seji najmanj premika.
-
-    Vrne (x, y) px ali None, če cotracker.npz ne obstaja.
-    """
+    # Oceni koren kot mediano CoTracker točke, ki se v seji najmanj premika.
     cotracker_path = common.analysis_dir(session) / "cotracker.npz"
     if not cotracker_path.exists():
         return None
@@ -130,7 +124,7 @@ def root_from_cotracker(session):
 
 
 def load_edge_masks(session):
-    """Vrne seznam očiščenih mask roba iz sam2_labels.npz (None za prazne posnetke) ali None, če datoteke ni."""
+    # Vrne seznam očiščenih mask roba iz sam2_labels.npz (None za prazne posnetke) ali None, če datoteke ni.
     labels_path = common.analysis_dir(session) / "sam2_labels.npz"
     if not labels_path.exists():
         return None
@@ -144,10 +138,7 @@ def load_edge_masks(session):
 
 
 def root_from_standing_masks(masks):
-    """Oceni koren kot dno stoječe lamele v maskah SAM 2.
-
-    Vrne (x, y) px ali None, če mask ni ali lamela nikjer ne stoji. Enako kot koren v refine2.py.
-    """
+    # Oceni koren kot dno stoječe lamele v maskah SAM 2.
     if masks is None:
         return None
     from refine2 import find_base_root
@@ -157,12 +148,8 @@ def root_from_standing_masks(masks):
 
 
 def mirror_from_masks(masks, root_xy):
-    """Ugotovi, na kateri strani korena leži ležeča lamela.
-
-    Za vsak posnetek, kjer lamela ni pokončna, primerja težišče maske z x korena.
-    Vrne (True = leži levo od korena, zato zrcalimo; delež posnetkov, ki se strinjajo, število posnetkov)
-    ali (None, 0, 0), če ležečih posnetkov ni.
-    """
+    # Ugotovi, na kateri strani korena leži ležeča lamela.
+    # Vrne (leži levo, delež posnetkov, ki se strinjajo, število ležečih) ali (None, 0, 0).
     from refine2 import is_near_vertical
 
     left_count = 0
@@ -182,7 +169,7 @@ def mirror_from_masks(masks, root_xy):
 
 
 def mirror_from_name(session):
-    """Vrne True za ime s 'CCW', False za ime s 'CW', None, če ime smeri ne pove."""
+    # Vrne True za ime s 'CCW', False za ime s 'CW', None, če ime smeri ne pove.
     if "CCW" in session:
         return True
     if "CW" in session:
@@ -191,7 +178,7 @@ def mirror_from_name(session):
 
 
 def decide_mirror(choice, masks, root_xy, session):
-    """Vrne (mirror_x, vir) glede na --mirror; pri 'auto' najprej maske, nato ime seje."""
+    # Vrne (mirror_x, vir) glede na --mirror; pri 'auto' najprej maske, nato ime seje.
     if choice == "yes":
         return True, "argument"
     if choice == "no":
@@ -215,10 +202,7 @@ def decide_mirror(choice, masks, root_xy, session):
 
 
 def floor_angle_from_prompts(prompts):
-    """Vrne kot tal v radianih (v koordinatah slike) iz dveh klikov `floor` ali None.
-
-    Kot je merjen od osi x slike; y slike kaže navzdol.
-    """
+    # Vrne kot tal v radianih (v koordinatah slike) iz dveh klikov `floor` ali None.
     clicks = prompts.get("floor", [])
     if len(clicks) < 2:
         return None
@@ -231,10 +215,7 @@ def floor_angle_from_prompts(prompts):
 
 
 def root_v1(prompts, root_click_xy, session):
-    """Koren po starem dogovoru v1: x = mediana klikov `root`, y = tla minus polovica debeline.
-
-    Vrne (koren (x, y) px ali None, vir, polovica debeline px ali None).
-    """
+    # Koren po starem dogovoru v1: x = mediana klikov `root`, y = tla minus polovica debeline.
     if root_click_xy is None:
         return None, "", None
     half_width = edge_half_width_px(session)
@@ -247,10 +228,7 @@ def root_v1(prompts, root_click_xy, session):
 
 
 def root_at_floor(prompts, root_click_xy, session, masks):
-    """Koren na tleh (dogovor v2): stoječe maske, sicer kliki `root` na tleh, sicer CoTracker.
-
-    Vrne (koren (x, y) px ali None, vir).
-    """
+    # Koren na tleh (dogovor v2): stoječe maske, sicer kliki `root` na tleh, sicer CoTracker.
     root_xy = root_from_standing_masks(masks)
     if root_xy is not None:
         return root_xy, "estimated_base_of_standing_strip"
@@ -266,7 +244,7 @@ def root_at_floor(prompts, root_click_xy, session, masks):
 
 
 def main():
-    """Prebere argumente, zbere kalibracijo in jo zapiše v calibration.json."""
+    # Prebere argumente, zbere kalibracijo in jo zapiše v calibration.json.
     parser = argparse.ArgumentParser(description="Calibration: time, root, floor, scale, mirroring -> calibration.json")
     parser.add_argument("session")
     parser.add_argument("--px-per-mm", type=float, default=None,

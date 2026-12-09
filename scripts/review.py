@@ -15,17 +15,14 @@ OCCLUDED_COLOR = [1, 0.6, 0, 0.5]  # pol prosojna oranžna
 
 
 def first_frame(data) -> int:
-    """Vrne prvi posnetek, shranjen v datoteki z rezultati (0 za datoteke brez njega)."""
+    # Vrne prvi posnetek, shranjen v datoteki z rezultati (0 za datoteke brez njega).
     if "first_frame" in data:
         return int(data["first_frame"])
     return 0
 
 
 def full_length_labels(data, shape) -> np.ndarray:
-    """Postavi oznake SAM 2 v sklad za celo sejo (T, H, W).
-
-    SAM 2 lahko pokriva le del posnetkov; ostali posnetki ostanejo 0 (ozadje).
-    """
+    # Postavi oznake SAM 2 v sklad za celo sejo (T, H, W).
     labels = np.zeros(shape, dtype=np.uint8)
     first = first_frame(data)
     labels[first : first + len(data["labels"])] = data["labels"]
@@ -33,11 +30,7 @@ def full_length_labels(data, shape) -> np.ndarray:
 
 
 def tracker_points(tracks: np.ndarray, visible: np.ndarray, first: int):
-    """Pretvori rezultate CoTracker v točke in barve za napari.
-
-    Sprejme tracks (T, N, 2) kot (x, y) in visible (T, N). Vrne točke (T*N, 3) kot
-    (t, y, x) in barve (T*N, 4): rdeča, ko je točka vidna, oranžna, ko je zakrita.
-    """
+    # Pretvori rezultate CoTracker v točke in barve za napari.
     n_frames, n_points = visible.shape
     # repeat: vsaka številka posnetka n_points-krat, npr. [5, 5, 5, 6, 6, 6, ...]
     frame_numbers = np.repeat(np.arange(first, first + n_frames), n_points)
@@ -49,7 +42,7 @@ def tracker_points(tracks: np.ndarray, visible: np.ndarray, first: int):
 
 
 def tracker_paths(tracks: np.ndarray, first: int) -> list:
-    """Vrne eno pot napari na posnetek skozi njegove točke, od korena do konice, kot (t, y, x)."""
+    # Vrne eno pot napari na posnetek skozi njegove točke, od korena do konice, kot (t, y, x).
     n_frames, n_points = tracks.shape[:2]
     paths = []
     for t in range(n_frames):
@@ -60,7 +53,7 @@ def tracker_paths(tracks: np.ndarray, first: int) -> list:
 
 
 def main(session: str, sam_file: str = "sam2_labels.npz"):
-    """Prikaže posnetke seje `session` z oznakami SAM 2 in točkami CoTracker."""
+    # Prikaže posnetke seje `session` z oznakami SAM 2 in točkami CoTracker.
     out_dir = analysis_dir(session)
     frames = load_jpgs(session)
 

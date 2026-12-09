@@ -37,7 +37,7 @@ LENGTH_TOLERANCE = 0.10  # QC: dolžina v projekciji odstopa od mediane za več 
 
 
 def clean_mask(edge_mask):
-    """Vrne največji povezani kos maske z zapolnjenimi luknjami (bool) ali None, če je prazna."""
+    # Vrne največji povezani kos maske z zapolnjenimi luknjami (bool) ali None, če je prazna.
     # label() oštevilči povezane kose; bincount prešteje piksle vsakega kosa.
     pieces, piece_count = ndimage.label(edge_mask)
     if piece_count == 0:
@@ -49,7 +49,7 @@ def clean_mask(edge_mask):
 
 
 def nearest_mask_pixel(mask, point_xy):
-    """Vrne (vrstica, stolpec) piksla maske, ki je najbližji točki (x, y)."""
+    # Vrne (vrstica, stolpec) piksla maske, ki je najbližji točki (x, y).
     rows, cols = np.nonzero(mask)
     distance = np.hypot(cols - point_xy[0], rows - point_xy[1])
     nearest = np.argmin(distance)
@@ -57,7 +57,7 @@ def nearest_mask_pixel(mask, point_xy):
 
 
 def geodesic_distance(mask, start_row_col):
-    """Vrne geodetsko razdaljo (px) od začetnega piksla do vsakega piksla maske; zunaj inf."""
+    # Vrne geodetsko razdaljo (px) od začetnega piksla do vsakega piksla maske; zunaj inf.
     costs = np.where(mask, 1.0, np.inf)  # inf = neprehodno, pot ostane v maski
     # MCP_Geometric poišče najcenejše poti z upoštevanjem diagonal (razdalja sqrt(2)).
     walker = MCP_Geometric(costs, fully_connected=True)
@@ -66,7 +66,7 @@ def geodesic_distance(mask, start_row_col):
 
 
 def band_centroids(mask, distances):
-    """Vrne težišča pasov geodetske razdalje kot tabelo (K, 2) z (x, y) px, od korena proti konici."""
+    # Vrne težišča pasov geodetske razdalje kot tabelo (K, 2) z (x, y) px, od korena proti konici.
     rows, cols = np.nonzero(mask)
     pixel_distance = distances[rows, cols]
     finite = np.isfinite(pixel_distance)
@@ -98,7 +98,7 @@ def band_centroids(mask, distances):
 
 
 def drop_close_points(points, min_step=0.5):
-    """Vrne točke brez tistih, ki so preblizu prejšnji (splprep ne mara ponovljenih točk)."""
+    # Vrne točke brez tistih, ki so preblizu prejšnji (splprep ne mara ponovljenih točk).
     kept = [points[0]]
     for point in points[1:]:
         step = math.hypot(point[0] - kept[-1][0], point[1] - kept[-1][1])
@@ -108,7 +108,7 @@ def drop_close_points(points, min_step=0.5):
 
 
 def smooth_curve(points, samples=400):
-    """Gladek parametrični zlepek skozi točke; vrne (samples, 2) z (x, y) px."""
+    # Gladek parametrični zlepek skozi točke; vrne (samples, 2) z (x, y) px.
     points = drop_close_points(points)
     # splprep prilega zlepek krivulji (x(u), y(u)); s = dovoljena vsota kvadratov odstopanj.
     smoothing = len(points) * SMOOTHING_PX**2
@@ -119,7 +119,7 @@ def smooth_curve(points, samples=400):
 
 
 def extend_to_mask_end(curve, mask, step_px=0.5, max_px=40):
-    """Podaljša krivuljo na konici v smeri zadnje tangente, dokler je v maski. Vrne novo krivuljo."""
+    # Podaljša krivuljo na konici v smeri zadnje tangente, dokler je v maski. Vrne novo krivuljo.
     direction = curve[-1] - curve[-6]
     direction = direction / np.hypot(direction[0], direction[1])
     height, width = mask.shape
@@ -140,7 +140,7 @@ def extend_to_mask_end(curve, mask, step_px=0.5, max_px=40):
 
 
 def resample_by_arc_length(curve, point_count):
-    """Vrne (point_count, 2) točk na enakih razmikih po dolžini loka in skupno dolžino (px)."""
+    # Vrne (point_count, 2) točk na enakih razmikih po dolžini loka in skupno dolžino (px).
     steps = np.hypot(np.diff(curve[:, 0]), np.diff(curve[:, 1]))
     arc_length = np.concatenate([[0.0], np.cumsum(steps)])
     targets = np.linspace(0, arc_length[-1], point_count)
@@ -151,7 +151,7 @@ def resample_by_arc_length(curve, point_count):
 
 
 def centerline_px(edge_mask, root_xy, point_count):
-    """Vrne središčnico (point_count, 2) v px od korena do konice in dolžino v px, ali (None, nan)."""
+    # Vrne središčnico (point_count, 2) v px od korena do konice in dolžino v px, ali (None, nan).
     mask = clean_mask(edge_mask)
     if mask is None:
         return None, math.nan
@@ -170,7 +170,7 @@ def centerline_px(edge_mask, root_xy, point_count):
 
 
 def px_to_mm(points_px, calibration):
-    """Pretvori (N, 2) px slike v mm: izhodišče v korenu, y gor, x vzdolž ležeče lamele."""
+    # Pretvori (N, 2) px slike v mm: izhodišče v korenu, y gor, x vzdolž ležeče lamele.
     root_x, root_y = calibration["root_xy_px"]
     dx = points_px[:, 0] - root_x
     dy = root_y - points_px[:, 1]  # y slike kaže dol, naš y gor
@@ -184,14 +184,14 @@ def px_to_mm(points_px, calibration):
 
 
 def tip_angle(points_mm):
-    """Vrne kot konice (rad): smer tetive čez zadnjih TIP_FRACTION točk središčnice glede na tla."""
+    # Vrne kot konice (rad): smer tetive čez zadnjih TIP_FRACTION točk središčnice glede na tla.
     first_tip_index = int(round(len(points_mm) * (1 - TIP_FRACTION)))
     direction = points_mm[-1] - points_mm[first_tip_index]
     return math.atan2(direction[1], direction[0])
 
 
 def main():
-    """Izračuna središčnice za vse posnetke maske SAM 2 in zapiše npz in csv."""
+    # Izračuna središčnice za vse posnetke maske SAM 2 in zapiše npz in csv.
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("session")
     parser.add_argument("--points", type=int, default=50)

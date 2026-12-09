@@ -45,7 +45,7 @@ QC_RMS_PX = 3.0  # QC: povprečno odstopanje bokov od roba maske nad tem je suml
 
 
 def signed_distance(mask):
-    """Vrne predznačeno razdaljo do roba maske v px: znotraj pozitivno, zunaj negativno."""
+    # Vrne predznačeno razdaljo do roba maske v px: znotraj pozitivno, zunaj negativno.
     # distance_transform_edt: za vsak piksel True razdalja do najbližjega piksla False.
     inside = ndimage.distance_transform_edt(mask)
     outside = ndimage.distance_transform_edt(~mask)
@@ -53,17 +53,14 @@ def signed_distance(mask):
 
 
 def sample_image(image, points_xy):
-    """Vrne vrednosti slike v točkah (x, y) z bilinearno interpolacijo (zunaj slike: robna vrednost)."""
+    # Vrne vrednosti slike v točkah (x, y) z bilinearno interpolacijo (zunaj slike: robna vrednost).
     # map_coordinates pričakuje koordinate kot (vrstice, stolpci), order=1 = bilinearno.
     coords = np.vstack([points_xy[:, 1], points_xy[:, 0]])
     return ndimage.map_coordinates(image, coords, order=1, mode="nearest")
 
 
 def model_curve(knot_angles, length, root_xy):
-    """Vrne središčnico modela (CURVE_SAMPLES, 2) v px, smeri phi v vzorcih in lok s.
-
-    knot_angles: smeri phi (rad, v koordinatah slike) v enakomerno razporejenih vozliščih.
-    """
+    # Vrne središčnico modela (CURVE_SAMPLES, 2) v px, smeri phi v vzorcih in lok s.
     knot_s = np.linspace(0, length, len(knot_angles))
     # CubicSpline: gladka krivulja phi(s) skozi vrednosti v vozliščih.
     angle_curve = CubicSpline(knot_s, knot_angles, bc_type="natural")
@@ -79,11 +76,7 @@ def model_curve(knot_angles, length, root_xy):
 
 
 def model_residuals(knot_angles, length, half_width, root_xy, distance_map):
-    """Vrne ostanke modela v px: boka, konica, gladkost in ravna konica.
-
-    Bok: predznačena razdalja do roba maske v točki središčnica ± h * normala (cilj 0).
-    Konica: predznačena razdalja v zadnji točki središčnice (cilj 0, sredina končne ploskve).
-    """
+    # Vrne ostanke modela v px: boka, konica, gladkost in ravna konica.
     curve, angles, arc = model_curve(knot_angles, length, root_xy)
     normals = np.column_stack([-np.sin(angles), np.cos(angles)])
     compared = arc >= IGNORE_ROOT_FRACTION * length
@@ -100,14 +93,11 @@ def model_residuals(knot_angles, length, half_width, root_xy, distance_map):
 
 
 def fit_frame(distance_map, root_xy, start_angles, length, half_width, free_size):
-    """Prilega model enemu posnetku. Vrne (phi v vozliščih, L, h, rms bokov v px).
-
-    free_size=True: L in h sta tudi prosta (prvi prehod), sicer sta fiksna.
-    """
+    # Prilega model enemu posnetku. Vrne (phi v vozliščih, L, h, rms bokov v px).
     knot_count = len(start_angles)
 
     def residuals(params):
-        """Ostanki za least_squares iz vektorja parametrov."""
+        # Ostanki za least_squares iz vektorja parametrov.
         angles = params[:knot_count]
         if free_size:
             return model_residuals(angles, params[knot_count], params[knot_count + 1], root_xy, distance_map)
@@ -129,10 +119,7 @@ def fit_frame(distance_map, root_xy, start_angles, length, half_width, free_size
 
 
 def initial_guess(mask, root_xy, knot_count):
-    """Začetni približek za prvi posnetek: ravna lamela od korena proti najbolj oddaljenemu delu maske.
-
-    Vrne (phi v vozliščih, L, h) v px.
-    """
+    # Začetni približek za prvi posnetek: ravna lamela od korena proti najbolj oddaljenemu delu maske.
     rows, cols = np.nonzero(mask)
     distance = np.hypot(cols - root_xy[0], rows - root_xy[1])
     far = np.argmax(distance)
@@ -142,10 +129,7 @@ def initial_guess(mask, root_xy, knot_count):
 
 
 def fit_session(distance_maps, root_xy, knot_count, length, half_width, start_angles, free_size):
-    """Prilega vse posnetke po vrsti; vsak začne iz rešitve prejšnjega.
-
-    Vrne tabele: phi (T, K), L (T), h (T), rms (T).
-    """
+    # Prilega vse posnetke po vrsti; vsak začne iz rešitve prejšnjega.
     frame_count = len(distance_maps)
     all_angles = np.full((frame_count, knot_count), np.nan)
     lengths = np.full(frame_count, np.nan)
@@ -170,7 +154,7 @@ def fit_session(distance_maps, root_xy, knot_count, length, half_width, start_an
 
 
 def smooth_in_time(all_angles, window):
-    """Zgladi phi v vsakem vozlišču po času (Savitzky-Golay, red 2). window < 3 pomeni brez glajenja."""
+    # Zgladi phi v vsakem vozlišču po času (Savitzky-Golay, red 2). window < 3 pomeni brez glajenja.
     if window < 3:
         return all_angles.copy()
     # Odvijemo kot (unwrap), da skok čez ±pi ne pokvari glajenja.
@@ -179,7 +163,7 @@ def smooth_in_time(all_angles, window):
 
 
 def main():
-    """Prilega model vsem posnetkom seje in zapiše centerlines_fit.npz ter frames_fit.csv."""
+    # Prilega model vsem posnetkom seje in zapiše centerlines_fit.npz ter frames_fit.csv.
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("session")
     parser.add_argument("--points", type=int, default=50)

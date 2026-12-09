@@ -24,7 +24,7 @@ import subprocess
 
 import matplotlib
 
-matplotlib.use("Agg")  # brez okna, samo risanje v pomnilnik
+matplotlib.use("Agg")  
 
 import imageio.v2 as imageio
 import matplotlib.pyplot as plt
@@ -39,7 +39,7 @@ LAMELLA_WIDTH_PT = 7  # debelina črte lamele v rekonstrukciji
 
 
 def read_frames_csv(path):
-    """Vrne stolpce frames.csv kot slovar {ime: numpy tabela float} (prazno -> nan)."""
+    # Vrne stolpce frames.csv kot slovar {ime: numpy tabela float} (prazno -> nan).
     columns = {}
     with open(path, encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
@@ -55,7 +55,7 @@ def read_frames_csv(path):
 
 
 def strip_sides(line_px, half_width_px):
-    """Vrne oba boka traku (levi, desni) kot tabeli (N, 2): središčnica ± h v smeri normale."""
+    # Vrne oba boka traku (levi, desni) kot tabeli (N, 2): središčnica ± h v smeri normale.
     # gradient vzdolž točk da smer tangente; normala je tangenta, zasukana za 90°.
     tangent = np.gradient(line_px, axis=0)
     tangent = tangent / np.linalg.norm(tangent, axis=1, keepdims=True)
@@ -64,10 +64,7 @@ def strip_sides(line_px, half_width_px):
 
 
 def draw_camera(ax, image, labels, line_px, tip_trail_px, root_xy, half_width_px):
-    """Nariše posnetek kamere z obrisom mask, središčnico, korenom in potjo konice.
-
-    half_width_px: polovična debelina modela traku; None pomeni, da obrisa modela ne rišemo.
-    """
+    # Nariše posnetek kamere z obrisom mask, središčnico, korenom in potjo konice.
     ax.imshow(image, cmap="gray", vmin=0, vmax=255)
     # contour pri 0.5 nariše mejo med True in False, torej obris maske.
     ax.contour(labels == FACE_LABEL, [0.5], colors="#4da3ff", linewidths=0.8)
@@ -85,11 +82,7 @@ def draw_camera(ax, image, labels, line_px, tip_trail_px, root_xy, half_width_px
 
 
 def draw_reconstruction(ax, lines_mm, index, times_ms, limits, mirror_x):
-    """Nariše obliko lamele v mm: sledi prejšnjih oblik, pot konice, trenutno obliko.
-
-    mirror_x: True za seje CCW; os x se obrne, da se panel premika enako kot na kameri
-    (podatki ostanejo v koordinatah lamele, obrne se samo prikaz).
-    """
+    # Nariše obliko lamele v mm: sledi prejšnjih oblik, pot konice, trenutno obliko.
     for ghost in range(0, index, GHOST_EVERY):
         ax.plot(lines_mm[ghost, :, 0], lines_mm[ghost, :, 1], color="0.75", lw=1)
     tips = lines_mm[: index + 1, -1]
@@ -115,7 +108,7 @@ def draw_reconstruction(ax, lines_mm, index, times_ms, limits, mirror_x):
 
 
 def draw_angles(ax, times_ms, tip_deg, index, label="tip angle (last 20 %)"):
-    """Nariše kot konice v času ter navpično črto ob trenutnem času. label: opis krivulje v legendi."""
+    # Nariše kot konice v času ter navpično črto ob trenutnem času. label: opis krivulje v legendi.
     ax.plot(times_ms, tip_deg, color="0.8", lw=1)
     ax.plot(times_ms[: index + 1], tip_deg[: index + 1], color="#e67e22", lw=1.6, label=label)
     ax.axhline(90, color="0.4", lw=0.8, ls="--")
@@ -129,14 +122,14 @@ def draw_angles(ax, times_ms, tip_deg, index, label="tip angle (last 20 %)"):
 
 
 def figure_to_array(fig):
-    """Vrne narisano sliko kot tabelo (H, W, 3) uint8."""
+    # Vrne narisano sliko kot tabelo (H, W, 3) uint8.
     fig.canvas.draw()
     rgba = np.asarray(fig.canvas.buffer_rgba())
     return rgba[:, :, :3].copy()
 
 
 def make_gif(mp4_path, gif_path, width, fps):
-    """Iz mp4 naredi gif z ffmpeg (najprej paleta barv, nato gif s to paleto)."""
+    # Iz mp4 naredi gif z ffmpeg (najprej paleta barv, nato gif s to paleto).
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         # Paket imageio-ffmpeg ima svoj ffmpeg (tudi na Windows), ki ga uporablja že zapis mp4.
@@ -153,7 +146,7 @@ def make_gif(mp4_path, gif_path, width, fps):
 
 
 def main():
-    """Nariše vse posnetke aktivnega dela in jih zapiše v mp4 in gif."""
+    # Nariše vse posnetke aktivnega dela in jih zapiše v mp4 in gif.
     parser = argparse.ArgumentParser(description="Overlay video: camera + mask + model, shape in mm, tip angle")
     parser.add_argument("session")
     parser.add_argument("--fit", action="store_true", help="use the v1 model from refine.py")

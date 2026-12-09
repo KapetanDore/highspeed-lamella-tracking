@@ -51,22 +51,17 @@ IMG_STD = torch.tensor([0.229, 0.224, 0.225])[:, None, None]
 
 
 class LazyFrames:
-    """Zaporedje vhodnih tenzorjev za SAM 2, ki nastanejo šele ob dostopu do posnetka.
-
-    Sprejme sklad uint8 (T, H, W). Enaka predobdelava kot
-    sam2.utils.misc._load_img_as_tensor, ki ji sledi normalizacija.
-    """
-
+    # Zaporedje vhodnih tenzorjev za SAM 2, ki nastanejo šele ob dostopu do posnetka.
     def __init__(self, frames: np.ndarray, image_size: int):
         self.frames = frames
         self.image_size = image_size
 
     def __len__(self):
-        """Vrne število posnetkov."""
+        # Vrne število posnetkov.
         return len(self.frames)
 
     def __getitem__(self, index):
-        """Vrne posnetek `index` kot normaliziran float tenzor (3, image_size, image_size)."""
+        # Vrne posnetek `index` kot normaliziran float tenzor (3, image_size, image_size).
         size = (self.image_size, self.image_size)
         image = Image.fromarray(self.frames[index]).convert("RGB").resize(size)
         pixels = np.array(image) / 255.0
@@ -76,10 +71,7 @@ class LazyFrames:
 
 
 def collect_clicks(prompts: dict, first: int, last: int) -> dict:
-    """Združi klike edge, face in bg v posnetkih od first do last po posnetku in objektu.
-
-    Vrne {indeks posnetka glede na `first`: {id objekta: [(x, y), ...]}}; bg ima id BACKGROUND_ID.
-    """
+    # Združi klike edge, face in bg v posnetkih od first do last po posnetku in objektu.
     layers = dict(OBJECTS)
     layers[BACKGROUND_ID] = "bg"
     clicks = {}
@@ -92,10 +84,7 @@ def collect_clicks(prompts: dict, first: int, last: int) -> dict:
 
 
 def click_points_and_labels(frame_clicks: dict, obj_id: int):
-    """Vrne točke in oznake SAM 2 za en objekt na enem posnetku.
-
-    Njegovi kliki so pozitivni (oznaka 1), kliki ostalih objektov negativni (oznaka 0).
-    """
+    # Vrne točke in oznake SAM 2 za en objekt na enem posnetku.
     positive = frame_clicks.get(obj_id, [])
     negative = []
     for other_id, points in frame_clicks.items():
@@ -107,10 +96,8 @@ def click_points_and_labels(frame_clicks: dict, obj_id: int):
 
 
 def logits_to_labels(logits: np.ndarray, obj_ids, height: int, width: int) -> np.ndarray:
-    """Pretvori logite SAM 2 (n_obj, H, W) v eno sliko oznak (H, W) uint8.
-
-    Piksel dobi id objekta z največjim logitom ali 0, ko noben logit ni nad 0.
-    """
+    # Pretvori logite SAM 2 (n_obj, H, W) v eno sliko oznak (H, W) uint8.
+    # Piksel dobi objekt z največjim logitom ali 0, ko noben logit ni nad 0.
     best_object = logits.argmax(axis=0)  # indeks v obj_ids za vsak piksel
     foreground = logits.max(axis=0) > 0
     id_array = np.array(obj_ids, dtype=np.uint8)
@@ -120,7 +107,7 @@ def logits_to_labels(logits: np.ndarray, obj_ids, height: int, width: int) -> np
 
 
 def load_model(model: str):
-    """Vrne napovedovalnik SAM 2 za video (tiny ali small); brez uteži konča z navodilom za prenos."""
+    # Vrne napovedovalnik SAM 2 za video (tiny ali small); brez uteži konča z navodilom za prenos.
     config, checkpoint = MODEL_FILES[model]
     require_checkpoint(checkpoint, WEIGHTS_URL + checkpoint.name)
     return build_sam2_video_predictor(config, str(checkpoint), device=torch_device())
@@ -128,7 +115,7 @@ def load_model(model: str):
 
 def main(session: str, first: int | None = None, last: int | None = None,
          model: str = "tiny", pause: float = 0.3, out: str = "sam2_labels.npz", overwrite: bool = False):
-    """Segmentira posnetke od first do last seje `session` in shrani oznake v analysis/<seja>/<out>."""
+    # Segmentira posnetke od first do last seje `session` in shrani oznake v analysis/<seja>/<out>.
     out_dir = analysis_dir(session)
     confirm_overwrite(out_dir / out, overwrite)
     if not (out_dir / "prompts.json").exists():
@@ -148,7 +135,7 @@ def main(session: str, first: int | None = None, last: int | None = None,
     height, width = frames.shape[1:]
 
     def load_lazy_frames(**kwargs):
-        """Nadomestek nalagalnika posnetkov SAM 2: vrne (frames, height, width) brez nalaganja vnaprej."""
+        # Nadomestek nalagalnika posnetkov SAM 2: vrne (frames, height, width) brez nalaganja vnaprej.
         return LazyFrames(frames, predictor.image_size), height, width
 
     # init_state sicer vnaprej naloži vse posnetke; njegov nalagalnik zamenjamo s sprotnim.

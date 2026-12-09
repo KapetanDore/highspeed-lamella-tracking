@@ -33,10 +33,7 @@ CHECKPOINT = MODELS / "cotracker3_online.pth"
 
 
 def video_window(frames: np.ndarray, start: int, stop: int, device: str) -> torch.Tensor:
-    """Vrne posnetke od start do stop-1 kot float tenzor (1, t, 3, H, W) na `device`.
-
-    Na napravo se prenese samo to okno, ne cel video.
-    """
+    # Vrne posnetke od start do stop-1 kot float tenzor (1, t, 3, H, W) na `device`.
     window = torch.from_numpy(frames[start:stop]).to(device).float()  # (t, H, W)
     window = window[None, :, None]  # doda osi za paket in kanal: (1, t, 1, H, W)
     # expand 3-krat ponovi sivi kanal brez kopiranja pomnilnika: (1, t, 3, H, W)
@@ -44,10 +41,7 @@ def video_window(frames: np.ndarray, start: int, stop: int, device: str) -> torc
 
 
 def track_from_first_frame(model, frames: np.ndarray, xy: np.ndarray, device: str):
-    """Sledi točkam, podanim na frames[0], skozi vse posnetke, okno za oknom.
-
-    `xy` je (N, 2) kot (x, y). Vrne tracks (T, N, 2) in visible (T, N) bool.
-    """
+    # Sledi točkam, podanim na frames[0], skozi vse posnetke, okno za oknom.
     n_frames = len(frames)
     # Poizvedba za CoTracker je (posnetek, x, y); vse točke začnejo na posnetku 0.
     start_frames = np.zeros(len(xy))
@@ -67,10 +61,7 @@ def track_from_first_frame(model, frames: np.ndarray, xy: np.ndarray, device: st
 
 
 def track_group(model, frames: np.ndarray, t0: int, xy: np.ndarray, device: str):
-    """Sledi eni skupini, postavljeni na posnetek t0 (indeks v frames), naprej in nazaj.
-
-    Vrne tracks (T, N, 2) in visible (T, N) za vse posnetke.
-    """
+    # Sledi eni skupini, postavljeni na posnetek t0 (indeks v frames), naprej in nazaj.
     forward_tracks, forward_visible = track_from_first_frame(model, frames[t0:], xy, device)
     # posnetki t0, t0-1, ..., 0; copy(), ker torch ne zna uporabiti obrnjenega pogleda numpy
     reversed_frames = frames[t0::-1].copy()
@@ -82,10 +73,7 @@ def track_group(model, frames: np.ndarray, t0: int, xy: np.ndarray, device: str)
 
 
 def collect_groups(prompts: dict, first: int, last: int) -> dict:
-    """Združi točke track v posnetkih od first do last po posnetkih.
-
-    Vrne {indeks posnetka glede na `first`: [(x, y), ...]} v vrstnem redu klikov.
-    """
+    # Združi točke track v posnetkih od first do last po posnetkih.
     groups = {}
     for t, x, y in prompts.get("track", []):
         if first <= t <= last:
@@ -94,10 +82,7 @@ def collect_groups(prompts: dict, first: int, last: int) -> dict:
 
 
 def nearest_group(n_frames: int, group_frames: np.ndarray) -> np.ndarray:
-    """Za vsak posnetek vrne indeks skupine, katere posnetek s kliki je najbližji.
-
-    Ob enaki razdalji zmaga zgodnejša skupina (argmin vrne prvi minimum).
-    """
+    # Za vsak posnetek vrne indeks skupine, katere posnetek s kliki je najbližji.
     source = []
     for frame in range(n_frames):
         distances = np.abs(frame - group_frames)
@@ -106,7 +91,7 @@ def nearest_group(n_frames: int, group_frames: np.ndarray) -> np.ndarray:
 
 
 def main(session: str, first: int | None = None, last: int | None = None):
-    """Sledi točkam `track` seje `session` v posnetkih od first do last; shrani cotracker.npz."""
+    # Sledi točkam `track` seje `session` v posnetkih od first do last; shrani cotracker.npz.
     out_dir = analysis_dir(session)
     prompts = load_prompts(session)
     frames, first, last = load_frame_range(session, first, last)

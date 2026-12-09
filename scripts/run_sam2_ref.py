@@ -54,7 +54,7 @@ PROBE_FRAMES = 8  # število posnetkov v predhodnem prehodu za oceno premika
 
 
 def session_lies_left_from_name(session):
-    """Vrne True (CCW: ležeča lamela levo od korena), False (CW) ali None, če ime smeri ne pove."""
+    # Vrne True (CCW: ležeča lamela levo od korena), False (CW) ali None, če ime smeri ne pove.
     name = short_name(session)
     if "CCW" in name:  # najprej CCW, ker 'CCW' vsebuje tudi 'CW'
         return True
@@ -64,10 +64,7 @@ def session_lies_left_from_name(session):
 
 
 def decide_mirror(choice, session, reference):
-    """Vrne True, če je treba reference zrcaliti: --mirror yes/no, sicer primerja stran ležeče lamele.
-
-    Stran pri cilju: iz imena (CW/CCW), sicer vpraša v terminalu (ponudi prvi posnetek za ogled).
-    """
+    # Vrne True, če je treba reference zrcaliti: --mirror yes/no, sicer primerja stran ležeče lamele.
     if choice == "yes":
         return True
     if choice == "no":
@@ -85,10 +82,7 @@ def decide_mirror(choice, session, reference):
 
 
 def prepare_references(reference, mirror):
-    """Vrne slike (seznam uint8 (H, W)), oznake (seznam uint8) in koren (x, y) referenc.
-
-    mirror=True: slike, oznake in koren zrcalimo levo-desno.
-    """
+    # Vrne slike (seznam uint8 (H, W)), oznake (seznam uint8) in koren (x, y) referenc.
     images = []
     labels = []
     for image, frame_labels in zip(reference["images"], reference["labels"]):
@@ -105,11 +99,8 @@ def prepare_references(reference, mirror):
 
 
 def shift_to_canvas(array, shift, height, width, fill_value):
-    """Premakne sliko na platno velikosti ciljne seje: platno[r, c] = array[r + dy, c + dx].
-
-    Točka (x, y) reference se tako znajde na (x - dx, y - dy). Kar ne pade na platno, odpade;
-    prazen del platna dobi fill_value.
-    """
+    # Premakne sliko na platno velikosti ciljne seje: platno[r, c] = array[r + dy, c + dx].
+    # Točka (x, y) reference pride na (x - dx, y - dy); prazen del dobi fill_value.
     dx, dy = shift
     canvas = np.full((height, width), fill_value, dtype=array.dtype)
     for row in range(height):
@@ -123,7 +114,7 @@ def shift_to_canvas(array, shift, height, width, fill_value):
 
 
 def place_references(images, labels, shift, height, width):
-    """Vrne reference, premaknjene na platno ciljne seje: (sklad slik (R, H, W), seznam oznak)."""
+    # Vrne reference, premaknjene na platno ciljne seje: (sklad slik (R, H, W), seznam oznak).
     placed_images = []
     placed_labels = []
     for image, frame_labels in zip(images, labels):
@@ -134,13 +125,13 @@ def place_references(images, labels, shift, height, width):
 
 
 def segment(predictor, ref_images, ref_labels, frames, pause):
-    """Požene SAM 2 na zaporedju [reference, posnetki] in vrne oznake posnetkov (T, H, W) uint8."""
+    # Požene SAM 2 na zaporedju [reference, posnetki] in vrne oznake posnetkov (T, H, W) uint8.
     height, width = frames.shape[1:]
     all_frames = np.concatenate([ref_images, frames])
     ref_count = len(ref_images)
 
     def load_lazy_frames(**kwargs):
-        """Nadomestek nalagalnika posnetkov SAM 2: vrne (frames, height, width) brez nalaganja vnaprej."""
+        # Nadomestek nalagalnika posnetkov SAM 2: vrne (frames, height, width) brez nalaganja vnaprej.
         return LazyFrames(all_frames, predictor.image_size), height, width
 
     # init_state sicer vnaprej naloži vse posnetke; njegov nalagalnik zamenjamo s sprotnim.
@@ -161,11 +152,8 @@ def segment(predictor, ref_images, ref_labels, frames, pause):
 
 
 def estimate_shift(predictor, images, labels, ref_root, frames, pause):
-    """Oceni premik referenc iz kratkega predhodnega prehoda na začetku in koncu seje.
-
-    Na prvih in zadnjih PROBE_FRAMES posnetkih (reference brez premika) poišče koren na dnu
-    stoječe lamele. Vrne ((dx, dy), koren cilja (x, y)) ali (None, None), če lamela tam ne stoji.
-    """
+    # Oceni premik referenc iz kratkega predhodnega prehoda na začetku in koncu seje.
+    # Vrne ((dx, dy), koren cilja) ali (None, None), če lamela na začetku in koncu ne stoji.
     height, width = frames.shape[1:]
     ref_images, ref_labels = place_references(images, labels, (0, 0), height, width)
     probes = [frames[:PROBE_FRAMES], frames[-PROBE_FRAMES:]]
@@ -183,7 +171,7 @@ def estimate_shift(predictor, images, labels, ref_root, frames, pause):
 
 
 def ask_shift():
-    """Vpraša za premik referenc 'DX DY' v terminalu; vrne (dx, dy) ali None (prekini)."""
+    # Vpraša za premik referenc 'DX DY' v terminalu; vrne (dx, dy) ali None (prekini).
     print("The shift of the references could not be estimated: the lamella does not stand in the")
     print("first or last frames. Shift = reference root minus this session's root, in px.")
     answer = ask_text("Enter shift as 'DX DY' (Enter = abort)", "")
@@ -194,7 +182,7 @@ def ask_shift():
 
 
 def main():
-    """Prebere argumente, oceni premik referenc, segmentira sejo in zapiše oznake."""
+    # Prebere argumente, oceni premik referenc, segmentira sejo in zapiše oznake.
     parser = argparse.ArgumentParser(description="SAM 2 masks without clicks, using a reference as memory")
     parser.add_argument("session")
     parser.add_argument("range", nargs="*", type=int, help="first last frame (default: ask, from motion.json)")

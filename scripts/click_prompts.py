@@ -38,10 +38,7 @@ LAYERS = {
 
 
 def track_status(track_frames: np.ndarray, current: int, n_points: int | None) -> str:
-    """Vrne besedilo napisa: število točk track na trenutnem posnetku in na vseh posnetkih.
-
-    `track_frames` vsebuje posnetek vsake točke track, `current` je prikazani posnetek.
-    """
+    # Vrne besedilo napisa: število točk track na trenutnem posnetku in na vseh posnetkih.
     counts = Counter(track_frames.tolist())  # posnetek -> število točk track
     if n_points:
         target = n_points
@@ -72,10 +69,7 @@ def track_status(track_frames: np.ndarray, current: int, n_points: int | None) -
 
 
 def point_order(track_frames: np.ndarray) -> np.ndarray:
-    """Vrne zaporedje vsake točke track na njenem posnetku (1, 2, 3, ...).
-
-    napari hrani točke v vrstnem redu dodajanja, zato je to vrstni red klikov.
-    """
+    # Vrne zaporedje vsake točke track na njenem posnetku (1, 2, 3, ...).
     order = np.zeros(len(track_frames), dtype=int)
     seen = Counter()  # posnetek -> do zdaj preštete točke
     for index, frame in enumerate(track_frames):
@@ -85,7 +79,7 @@ def point_order(track_frames: np.ndarray) -> np.ndarray:
 
 
 def prompts_to_napari(points: list) -> np.ndarray:
-    """Pretvori shranjene [[t, x, y], ...] v tabelo napari (N, 3) z (t, y, x)."""
+    # Pretvori shranjene [[t, x, y], ...] v tabelo napari (N, 3) z (t, y, x).
     rows = []
     for t, x, y in points:
         rows.append([t, y, x])
@@ -94,7 +88,7 @@ def prompts_to_napari(points: list) -> np.ndarray:
 
 
 def napari_to_prompts(data: np.ndarray) -> list:
-    """Pretvori tabelo napari (N, 3) z (t, y, x) v [[t, x, y], ...] s celoštevilskim posnetkom."""
+    # Pretvori tabelo napari (N, 3) z (t, y, x) v [[t, x, y], ...] s celoštevilskim posnetkom.
     points = []
     for t, y, x in data:
         points.append([int(round(t)), float(x), float(y)])
@@ -102,7 +96,7 @@ def napari_to_prompts(data: np.ndarray) -> list:
 
 
 def main(session: str, n_points: int | None = None):
-    """Odpre napari s shranjenimi kliki seje `session`; ob zaprtju shrani vse plasti v prompts.json."""
+    # Odpre napari s shranjenimi kliki seje `session`; ob zaprtju shrani vse plasti v prompts.json.
     out_dir = analysis_dir(session)
     frames = load_jpgs(session)
     prompts_path = out_dir / "prompts.json"
@@ -130,7 +124,7 @@ def main(session: str, n_points: int | None = None):
     overlay.font_size = 12
 
     def update(event=None):
-        """Osveži oznake zaporedja in napis (napari jo pokliče ob vsaki spremembi)."""
+        # Osveži oznake zaporedja in napis (napari jo pokliče ob vsaki spremembi).
         track_frames = np.round(track.data[:, 0]).astype(int)
         track.features = {"order": point_order(track_frames)}
         current_frame = viewer.dims.current_step[0]

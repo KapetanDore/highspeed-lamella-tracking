@@ -53,14 +53,14 @@ MEMORY_LIMIT_GB = float(os.environ.get("STRAIGHTAIR_MEMORY_GB", "7.0"))
 # ---------- vprašanja v terminalu ----------
 
 def is_interactive() -> bool:
-    """Vrne True, ko skripta teče v terminalu z vnosom (ne v cevi, testu ali GitHub Actions)."""
+    # Vrne True, ko skripta teče v terminalu z vnosom (ne v cevi, testu ali GitHub Actions).
     if os.environ.get("STRAIGHTAIR_NONINTERACTIVE") == "1":
         return False
     return sys.stdin is not None and sys.stdin.isatty()
 
 
 def read_answer(prompt: str) -> str:
-    """Prebere vrstico iz terminala; Ctrl-D ali Ctrl-C skripto čisto ustavi (brez izpisa napake)."""
+    # Prebere vrstico iz terminala; Ctrl-D ali Ctrl-C skripto čisto ustavi (brez izpisa napake).
     try:
         return input(prompt).strip()
     except (EOFError, KeyboardInterrupt):
@@ -69,7 +69,7 @@ def read_answer(prompt: str) -> str:
 
 
 def ask_yes_no(question: str, default: bool) -> bool:
-    """Vpraša y/n v terminalu in vrne True za y. Prazen vnos ali neinteraktivno = default."""
+    # Vpraša y/n v terminalu in vrne True za y. Prazen vnos ali neinteraktivno = default.
     hint = "[y/N]"
     if default:
         hint = "[Y/n]"
@@ -91,7 +91,7 @@ def ask_yes_no(question: str, default: bool) -> bool:
 
 
 def ask_text(question: str, default: str = "") -> str:
-    """Vpraša za besedilo v terminalu; prazen vnos ali neinteraktivno vrne default."""
+    # Vpraša za besedilo v terminalu; prazen vnos ali neinteraktivno vrne default.
     if not is_interactive():
         return default
     hint = ""
@@ -104,14 +104,15 @@ def ask_text(question: str, default: str = "") -> str:
 
 
 def run_step(script: str, arguments: list) -> int:
-    """Požene drugo skripto iz scripts/ z istim Pythonom (vnos in izpis ostaneta v terminalu); vrne izhodno kodo."""
+    # Požene drugo skripto iz scripts/ z istim Pythonom (vnos in izpis ostaneta v terminalu); vrne izhodno
+    # kodo.
     command = [sys.executable, str(ROOT / "scripts" / script)] + [str(argument) for argument in arguments]
     print(f"\n$ python scripts/{script} {' '.join(str(argument) for argument in arguments)}")
     return subprocess.run(command).returncode
 
 
 def open_file(path: Path):
-    """Odpre datoteko s privzetim programom sistema (gif, png, mp4)."""
+    # Odpre datoteko s privzetim programom sistema (gif, png, mp4).
     if sys.platform.startswith("win"):
         os.startfile(str(path))  # samo na Windows
     elif sys.platform == "darwin":
@@ -121,10 +122,7 @@ def open_file(path: Path):
 
 
 def choose_frame_range(session: str, first, last):
-    """Vrne (first, last) za SAM 2: podan razpon, sicer aktivni del iz motion.json (find_motion.py).
-
-    Seja, ki se giblje od prvega posnetka (sweep), gre cela (None, None). Brez motion.json tudi cela.
-    """
+    # Vrne (first, last) za SAM 2: podan razpon, sicer aktivni del iz motion.json (find_motion.py).
     if first is not None:
         return first, last
     motion_path = analysis_dir(session) / "motion.json"
@@ -141,7 +139,7 @@ def choose_frame_range(session: str, first, last):
 
 
 def confirm_overwrite(path: Path, overwrite: bool):
-    """Konča skripto, če `path` obstaja in uporabnik ne potrdi prepisa (--overwrite ali y)."""
+    # Konča skripto, če `path` obstaja in uporabnik ne potrdi prepisa (--overwrite ali y).
     if not path.exists() or overwrite:
         return
     if ask_yes_no(f"{path} exists. Overwrite?", False):
@@ -150,7 +148,7 @@ def confirm_overwrite(path: Path, overwrite: bool):
 
 
 def require_checkpoint(path: Path, url: str):
-    """Konča z navodilom za prenos, če datoteke z utežmi modela ni."""
+    # Konča z navodilom za prenos, če datoteke z utežmi modela ni.
     if path.exists():
         return
     sys.exit(f"Model weights not found: {path}\nDownload: curl -L -o {path} {url}")
@@ -159,21 +157,21 @@ def require_checkpoint(path: Path, url: str):
 # ---------- mape ----------
 
 def load_config() -> dict:
-    """Vrne nastavitve iz straightair.json ali prazen slovar."""
+    # Vrne nastavitve iz straightair.json ali prazen slovar.
     if not CONFIG_PATH.exists():
         return {}
     return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
 
 
 def config_value(environment_name: str, key: str):
-    """Vrne nastavitev: okoljska spremenljivka, sicer straightair.json, sicer None."""
+    # Vrne nastavitev: okoljska spremenljivka, sicer straightair.json, sicer None.
     if environment_name in os.environ:
         return os.environ[environment_name]
     return load_config().get(key)
 
 
 def find_sessions(folder: Path) -> list:
-    """Vrne urejen seznam podmap, ki vsebujejo posnetke *NNNNNN.tif (ena podmapa = ena seja)."""
+    # Vrne urejen seznam podmap, ki vsebujejo posnetke *NNNNNN.tif (ena podmapa = ena seja).
     sessions = []
     if not folder.is_dir():
         return sessions
@@ -188,7 +186,7 @@ def find_sessions(folder: Path) -> list:
 
 
 def configure_interactively() -> dict:
-    """Vpraša za mapo s podatki, mapo z izhodi in predpono imen sej, ter jih shrani v straightair.json."""
+    # Vpraša za mapo s podatki, mapo z izhodi in predpono imen sej, ter jih shrani v straightair.json.
     config = load_config()
     print("Folder setup (saved to straightair.json in the project folder).")
     while True:
@@ -216,7 +214,7 @@ def configure_interactively() -> dict:
 
 
 def data_dir() -> Path:
-    """Vrne mapo s surovimi sejami. Če ni izbrana, jo v terminalu vpraša, sicer konča z navodilom."""
+    # Vrne mapo s surovimi sejami. Če ni izbrana, jo v terminalu vpraša, sicer konča z navodilom.
     value = config_value("STRAIGHTAIR_DATA", "data_dir")
     if value is None:
         if not is_interactive():
@@ -227,7 +225,7 @@ def data_dir() -> Path:
 
 
 def output_root() -> Path:
-    """Vrne mapo z izhodi (straightair.json output_dir, privzeto <projekt>/outputs)."""
+    # Vrne mapo z izhodi (straightair.json output_dir, privzeto <projekt>/outputs).
     value = config_value("STRAIGHTAIR_ANALYSIS", "output_dir")
     if value is None:
         return DEFAULT_OUTPUT_DIR
@@ -235,7 +233,7 @@ def output_root() -> Path:
 
 
 def session_prefix() -> str:
-    """Vrne predpono imen map sej, ki se odreže (privzeto prazno)."""
+    # Vrne predpono imen map sej, ki se odreže (privzeto prazno).
     value = config_value("STRAIGHTAIR_PREFIX", "session_prefix")
     if value is None:
         return ""
@@ -243,12 +241,7 @@ def session_prefix() -> str:
 
 
 def session_dir(session: str) -> Path:
-    """Vrne mapo s surovimi podatki seje.
-
-    Sprejme pot do mape, celo ime mape v mapi s podatki ('h5_w1_air_0-5HzCCW_snap1')
-    ali kratko ime ('CCW_snap1', doda se predpona).
-    Konča z navodilom, če mape ni.
-    """
+    # Vrne mapo s surovimi podatki seje.
     data_folder = data_dir()
     prefix = session_prefix()
     # Pot iz trenutne mape pride zadnja, da npr. outputs/CCW_snap1 ne prevlada nad surovo sejo.
@@ -266,7 +259,7 @@ def session_dir(session: str) -> Path:
 
 
 def short_name(session: str) -> str:
-    """Vrne kratko ime seje, npr. 'CCW_snap1' (ime mape brez predpone)."""
+    # Vrne kratko ime seje, npr. 'CCW_snap1' (ime mape brez predpone).
     folder_name = session_dir(session).name
     prefix = session_prefix()
     if prefix != "" and folder_name.startswith(prefix):
@@ -275,23 +268,20 @@ def short_name(session: str) -> str:
 
 
 def analysis_dir(session: str) -> Path:
-    """Vrne <output_dir>/<kratko ime>/ za sejo; mapo ustvari, če manjka."""
+    # Vrne <output_dir>/<kratko ime>/ za sejo; mapo ustvari, če manjka.
     path = output_root() / short_name(session)
     path.mkdir(parents=True, exist_ok=True)
     return path
 
 
 def frame_number(path: Path) -> int:
-    """Vrne 6-mestno številko posnetka s konca imena datoteke kot int."""
+    # Vrne 6-mestno številko posnetka s konca imena datoteke kot int.
     match = FRAME_RE.search(path.name)
     return int(match.group(1))
 
 
 def frame_files(session: str) -> list[Path]:
-    """Vrne TIFF posnetke seje, urejene po številki posnetka.
-
-    Predpone imen se med sejami razlikujejo, zato urejamo po številki, ne po imenu.
-    """
+    # Vrne TIFF posnetke seje, urejene po številki posnetka.
     files = []
     for path in session_dir(session).glob("*.tif"):
         if FRAME_RE.search(path.name):
@@ -300,7 +290,7 @@ def frame_files(session: str) -> list[Path]:
 
 
 def load_stack(session: str) -> np.ndarray:
-    """Vrne surove 12-bitne posnetke kot tabelo (T, H, W) uint16 (~100 MB na sejo)."""
+    # Vrne surove 12-bitne posnetke kot tabelo (T, H, W) uint16 (~100 MB na sejo).
     frames = []
     for path in frame_files(session):
         frames.append(tifffile.imread(path))
@@ -308,11 +298,7 @@ def load_stack(session: str) -> np.ndarray:
 
 
 def to_uint8(stack: np.ndarray, lo_pct=0.5, hi_pct=99.5) -> np.ndarray:
-    """Raztegne kontrast posnetkov v uint8 z enim razponom percentilov za celo sejo.
-
-    Piksli na percentilu `lo_pct` postanejo 0, piksli na `hi_pct` postanejo 255.
-    Percentila sta ocenjena iz okoli 50 enakomerno razporejenih posnetkov.
-    """
+    # Raztegne kontrast posnetkov v uint8 z enim razponom percentilov za celo sejo.
     step = max(1, len(stack) // 50)
     sample = stack[::step]
     low, high = np.percentile(sample, [lo_pct, hi_pct])
@@ -324,13 +310,13 @@ def to_uint8(stack: np.ndarray, lo_pct=0.5, hi_pct=99.5) -> np.ndarray:
 
 
 def jpg_files(session: str) -> list[Path]:
-    """Vrne izvožene JPEG posnetke seje (analysis/<seja>/jpg/), urejene."""
+    # Vrne izvožene JPEG posnetke seje (analysis/<seja>/jpg/), urejene.
     jpg_dir = analysis_dir(session) / "jpg"
     return sorted(jpg_dir.glob("*.jpg"))
 
 
 def load_jpgs(session: str) -> np.ndarray:
-    """Vrne izvožene 8-bitne posnetke kot tabelo (T, H, W) uint8 (~40 MB na sejo)."""
+    # Vrne izvožene 8-bitne posnetke kot tabelo (T, H, W) uint8 (~40 MB na sejo).
     frames = []
     for path in jpg_files(session):
         frames.append(iio.imread(path))
@@ -338,11 +324,7 @@ def load_jpgs(session: str) -> np.ndarray:
 
 
 def load_frame_range(session: str, first: int | None, last: int | None):
-    """Naloži izvožene posnetke od `first` do `last` (oba vključena).
-
-    None pomeni prvi oziroma zadnji posnetek seje.
-    Vrne (frames, first, last), kjer sta first in last številki posnetkov.
-    """
+    # Naloži izvožene posnetke od `first` do `last` (oba vključena).
     frames = load_jpgs(session)
     if first is None:
         first = 0
@@ -352,13 +334,13 @@ def load_frame_range(session: str, first: int | None, last: int | None):
 
 
 def load_prompts(session: str) -> dict:
-    """Vrne klike iz analysis/<seja>/prompts.json: {ime plasti: [[t, x, y], ...]}."""
+    # Vrne klike iz analysis/<seja>/prompts.json: {ime plasti: [[t, x, y], ...]}.
     prompts_path = analysis_dir(session) / "prompts.json"
     return json.loads(prompts_path.read_text(encoding="utf-8"))
 
 
 def torch_device() -> str:
-    """Vrne 'cuda' (NVIDIA), 'mps' (Applov GPU) ali 'cpu', kar je na voljo (v tem vrstnem redu)."""
+    # Vrne 'cuda' (NVIDIA), 'mps' (Applov GPU) ali 'cpu', kar je na voljo (v tem vrstnem redu).
     import torch  # uvoz tukaj, da lahke skripte ne nalagajo torch
 
     if torch.cuda.is_available():
@@ -369,11 +351,7 @@ def torch_device() -> str:
 
 
 def used_memory_gb() -> float:
-    """Vrne pomnilnik, ki ga porablja ta proces, v GB.
-
-    To je RSS procesa plus pomnilnik, ki ga drži gonilnik MPS (skupni pomnilnik na Macu).
-    Pomnilnik grafične kartice NVIDIA je ločen od RAM-a in tu ni štet (glej MemoryGuard).
-    """
+    # Vrne pomnilnik, ki ga porablja ta proces, v GB.
     used = psutil.Process().memory_info().rss
     try:
         import torch
@@ -386,13 +364,8 @@ def used_memory_gb() -> float:
 
 
 class MemoryGuard:
-    """Spremlja pomnilnik med težkim opravilom; uporaba: `with MemoryGuard(): ...`.
-
-    Nit v ozadju vsakih `interval_s` sekund izmeri pomnilnik in si zapomni vrh.
-    Nad `limit_gb` ustavi glavno nit, ob izhodu iz bloka `with` pa sproži MemoryError.
-    Sicer na koncu izpiše največjo porabo pomnilnika.
-    """
-
+    # Spremlja pomnilnik med težkim opravilom; uporaba: `with MemoryGuard(): ...`.
+    # Nad limit_gb prekine glavno nit in ob izhodu sproži MemoryError; sicer izpiše vrh.
     def __init__(self, limit_gb: float = MEMORY_LIMIT_GB, interval_s: float = 0.5):
         self.limit_gb = limit_gb
         self.interval_s = interval_s
@@ -401,7 +374,7 @@ class MemoryGuard:
         self._stop = threading.Event()
 
     def _watch(self):
-        """Meri pomnilnik, dokler ni ustavljena; nad mejo prekine glavno nit."""
+        # Meri pomnilnik, dokler ni ustavljena; nad mejo prekine glavno nit.
         # wait() vrne False po izteku časa in True, ko je _stop nastavljen.
         while not self._stop.wait(self.interval_s):
             used = used_memory_gb()
@@ -413,13 +386,13 @@ class MemoryGuard:
                 return
 
     def __enter__(self):
-        """Zažene nit za spremljanje (daemon: ne drži Pythona pri življenju)."""
+        # Zažene nit za spremljanje (daemon: ne drži Pythona pri življenju).
         watcher = threading.Thread(target=self._watch, daemon=True)
         watcher.start()
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        """Ustavi spremljanje; ob preseženi meji sproži MemoryError, sicer izpiše vrh."""
+        # Ustavi spremljanje; ob preseženi meji sproži MemoryError, sicer izpiše vrh.
         self._stop.set()
         if self.exceeded:
             raise MemoryError(f"memory above {self.limit_gb} GB, job aborted")
@@ -430,7 +403,7 @@ class MemoryGuard:
 
 
 def cuda_peak_gb():
-    """Vrne največji pomnilnik grafične kartice NVIDIA, ki ga je zasedel torch (GB), ali None."""
+    # Vrne največji pomnilnik grafične kartice NVIDIA, ki ga je zasedel torch (GB), ali None.
     if "torch" not in sys.modules:
         return None  # torch ni uvožen: skripta ga ne uporablja
     import torch

@@ -38,11 +38,7 @@ CURVE_SAMPLES = 400
 
 
 def knot_angles_ccw(progress_lift, overshoot):
-    """Vrne smeri phi v vozliščih (rad, slika: y dol) za CCW.
-
-    progress_lift 0..1: 0 = leži (smer -pi = levo), 1 = stoji (-pi/2 = gor); konica se dvigne prva.
-    overshoot: dodatni kot (rad) čez navpičnico, sorazmeren oddaljenosti vozlišča od korena.
-    """
+    # Vrne smeri phi v vozliščih (rad, slika: y dol) za CCW.
     angles = np.full(KNOTS, -math.pi / 2)
     for knot in range(1, KNOTS):
         delay = 0.6 * (KNOTS - 1 - knot) / (KNOTS - 2)  # konica (zadnje vozlišče) brez zamika
@@ -52,7 +48,7 @@ def knot_angles_ccw(progress_lift, overshoot):
 
 
 def centerline(knot_angles, root_xy):
-    """Vrne točke središčnice (CURVE_SAMPLES, 2) px in smeri phi v njih (integral smeri po loku)."""
+    # Vrne točke središčnice (CURVE_SAMPLES, 2) px in smeri phi v njih (integral smeri po loku).
     knot_s = np.linspace(0, LENGTH_PX, KNOTS)
     angle_curve = CubicSpline(knot_s, knot_angles, bc_type="natural")
     arc = np.linspace(0, LENGTH_PX, CURVE_SAMPLES)
@@ -66,10 +62,7 @@ def centerline(knot_angles, root_xy):
 
 
 def strip_mask(curve, angles, shape):
-    """Vrne masko traku (bool) kot unijo štirikotnikov med zaporednimi točkami obeh bokov.
-
-    Pod tlemi maske ni (tla zakrijejo lamelo).
-    """
+    # Vrne masko traku (bool) kot unijo štirikotnikov med zaporednimi točkami obeh bokov.
     normals = np.column_stack([-np.sin(angles), np.cos(angles)])
     left = curve + HALF_WIDTH_PX * normals
     right = curve - HALF_WIDTH_PX * normals
@@ -85,7 +78,7 @@ def strip_mask(curve, angles, shape):
 
 
 def render(mask, rng):
-    """Vrne posnetek uint16 (12-bitne vrednosti): ozadje, svetel pas tal, svetla lamela s teksturo, šum."""
+    # Vrne posnetek uint16 (12-bitne vrednosti): ozadje, svetel pas tal, svetla lamela s teksturo, šum.
     height, width = mask.shape
     rows = np.arange(height)[:, None] * np.ones((1, width))
     image = 1800.0 + 150.0 * np.sin(rows / 40.0)  # počasen gradient ozadja
@@ -100,7 +93,8 @@ def render(mask, rng):
 
 
 def phase_parameters(frame_count):
-    """Vrne seznam (dvig 0..1, prenihaj rad) za vsak posnetek: ~17 % leži, 42 % dvig, 17 % prenihaj, ostalo stoji."""
+    # Vrne seznam (dvig 0..1, prenihaj rad) za vsak posnetek: ~17 % leži, 42 % dvig, 17 % prenihaj, ostalo
+    # stoji.
     lying_end = int(round(0.17 * frame_count))
     lift_end = int(round(0.59 * frame_count))
     overshoot_end = int(round(0.76 * frame_count))
@@ -119,7 +113,7 @@ def phase_parameters(frame_count):
 
 
 def write_cihx(path, record_rate, skip_frame, start_frame):
-    """Zapiše .cihx: binarna glava, nato XML z vrednostmi, ki jih bere calibrate.py."""
+    # Zapiše .cihx: binarna glava, nato XML z vrednostmi, ki jih bere calibrate.py.
     header = bytes(range(64))
     xml = (f"<cih><frameInfo><recordRate>{record_rate}</recordRate><skipFrame>{skip_frame}</skipFrame>"
            f"<startFrame>{start_frame}</startFrame></frameInfo></cih>")
@@ -127,7 +121,7 @@ def write_cihx(path, record_rate, skip_frame, start_frame):
 
 
 def main():
-    """Ustvari sejo in zapiše posnetke, .cihx in resnico."""
+    # Ustvari sejo in zapiše posnetke, .cihx in resnico.
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("out_dir")
     parser.add_argument("name")

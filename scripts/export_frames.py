@@ -11,7 +11,7 @@ from common import analysis_dir, load_stack, to_uint8
 
 
 def main(session: str):
-    """Zapiše vsak posnetek seje `session` v analysis/<seja>/jpg/00000.jpg, 00001.jpg, ..."""
+    # Zapiše vsak posnetek seje `session` v analysis/<seja>/jpg/00000.jpg, 00001.jpg, ...
     raw_frames = load_stack(session)
     frames = to_uint8(raw_frames)
     jpg_dir = analysis_dir(session) / "jpg"
