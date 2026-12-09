@@ -2,6 +2,10 @@
 
 Uporaba:
     .venv/bin/python scripts/calibrate.py CCW_snap1 [--px-per-mm 60] [--mirror auto] [--v1-root]
+        [--fps 9000 --skip-frame 1]
+
+Brez --px-per-mm vpraša za merilo (Enter = 60, približno). Brez .cihx vpraša za hitrost kamere.
+Brez korena (lamela nikjer ne stoji, ni klikov) ponudi click_prompts.py za klike `root` in `floor`.
 
 Čas je iz metapodatkov kamere (.cihx). Tla so iz klikov `floor` v prompts.json, sicer vodoravna.
 
@@ -23,6 +27,7 @@ import argparse
 import json
 import math
 import re
+import sys
 
 import numpy as np
 from scipy import ndimage
@@ -33,14 +38,38 @@ DEFAULT_PX_PER_MM = 60.0  # približno: ~250 px na ~4 mm (iz spomina), dokler ni
 
 
 def read_cihx_value(session, tag):
-    """Vrne besedilo prve oznake <tag> v datoteki .cihx seje.
+    """Vrne besedilo prve oznake <tag> v datoteki .cihx seje ali None, če datoteke ali oznake ni.
 
     .cihx ima pred XML binarno glavo, zato jo beremo kot bajte in dekodiramo popustljivo.
     """
-    cihx_path = next(common.session_dir(session).glob("*.cihx"))
-    text = cihx_path.read_bytes().decode("latin-1")
+    cihx_paths = list(common.session_dir(session).glob("*.cihx"))
+    if len(cihx_paths) == 0:
+        return None
+    text = cihx_paths[0].read_bytes().decode("latin-1")
     match = re.search(rf"<{tag}>([^<]*)<", text)
+    if match is None:
+        return None
     return match.group(1)
+
+
+def camera_timing(session, args):
+    """Vrne (posnetkov na sekundo, skipFrame, startFrame, vir): iz argumentov, .cihx ali vprašanja."""
+    if args.fps is not None:
+        return args.fps, args.skip_frame, 0, "argument"
+    record_rate = read_cihx_value(session, "recordRate")  # posnetkov na sekundo kamere
+    skip_frame = read_cihx_value(session, "skipFrame")  # 1 = vsak posnetek, 10 = vsak 10.
+    start_frame = read_cihx_value(session, "startFrame")  # številka prvega posnetka glede na sprožilec
+    if record_rate is not None and skip_frame is not None:
+        start = 0
+        if start_frame is not None:
+            start = int(start_frame)
+        return int(record_rate), int(skip_frame), start, "cihx"
+    if not common.is_interactive():
+        sys.exit("No .cihx with recordRate/skipFrame in the session folder: pass --fps and --skip-frame.")
+    print("No .cihx with recordRate/skipFrame in the session folder.")
+    fps = int(common.ask_text("Camera frame rate (frames per second)", "9000"))
+    skip = int(common.ask_text("Saved every N-th frame (skipFrame)", "1"))
+    return fps, skip, 0, "asked"
 
 
 def root_clicks_median(prompts):
@@ -172,13 +201,17 @@ def decide_mirror(choice, masks, root_xy, session):
         lies_left, agreement, lying_count = mirror_from_masks(masks, root_xy)
         if lies_left is not None and lying_count >= 3 and agreement >= 0.8:
             if from_name is not None and from_name != lies_left:
-                print(f"OPOZORILO: maske kažejo zrcaljenje {lies_left}, ime seje {from_name}; uporabim maske. "
-                      f"Preveri smer ali podaj --mirror yes/no.")
+                print(f"WARNING: masks say mirror {lies_left}, the session name says {from_name}; using the masks. "
+                      f"Check the direction or pass --mirror yes/no.")
             return lies_left, f"masks ({lying_count} lying frames, {agreement:.0%} agree)"
     if from_name is not None:
         return from_name, "session_name"
-    raise SystemExit("Zrcaljenja ni mogoče določiti (ni ležečih posnetkov, ime brez CW/CCW): "
-                     "podaj --mirror yes (lamela leži levo od korena) ali --mirror no.")
+    if common.is_interactive():
+        lies_left = common.ask_yes_no("Mirroring cannot be detected (no lying frames, no CW/CCW in the name). "
+                                      "Does the lying lamella lie LEFT of its root?", False)
+        return lies_left, "asked"
+    sys.exit("Mirroring cannot be detected (no lying frames, no CW/CCW in the name): "
+             "pass --mirror yes (lamella lies left of the root) or --mirror no.")
 
 
 def floor_angle_from_prompts(prompts):
@@ -234,18 +267,29 @@ def root_at_floor(prompts, root_click_xy, session, masks):
 
 def main():
     """Prebere argumente, zbere kalibracijo in jo zapiše v calibration.json."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Calibration: time, root, floor, scale, mirroring -> calibration.json")
     parser.add_argument("session")
-    parser.add_argument("--px-per-mm", type=float, default=DEFAULT_PX_PER_MM)
-    parser.add_argument("--v1-root", action="store_true", help="koren pol debeline nad tlemi (v1)")
+    parser.add_argument("--px-per-mm", type=float, default=None,
+                        help=f"scale; default: ask (Enter = {DEFAULT_PX_PER_MM}, approximate)")
+    parser.add_argument("--v1-root", action="store_true", help="old v1 root, half a thickness above the floor")
     parser.add_argument("--mirror", choices=["auto", "yes", "no"], default="auto",
-                        help="yes = lamela leži levo od korena (x se obrne)")
+                        help="yes = the lying lamella lies left of the root (x is flipped)")
+    parser.add_argument("--fps", type=int, default=None, help="camera frame rate, if there is no .cihx")
+    parser.add_argument("--skip-frame", type=int, default=1, help="with --fps: every N-th frame saved")
     args = parser.parse_args()
     session = common.short_name(args.session)
 
-    record_rate = int(read_cihx_value(session, "recordRate"))  # posnetkov na sekundo kamere
-    skip_frame = int(read_cihx_value(session, "skipFrame"))  # 1 = vsak posnetek, 10 = vsak 10.
-    start_frame = int(read_cihx_value(session, "startFrame"))  # številka prvega posnetka glede na sprožilec
+    record_rate, skip_frame, start_frame, timing_source = camera_timing(session, args)
+
+    px_per_mm = args.px_per_mm
+    px_per_mm_source = "argument"
+    if px_per_mm is None:
+        answer = common.ask_text(f"Scale in px per mm (Enter = {DEFAULT_PX_PER_MM}, approximate)", "")
+        px_per_mm = DEFAULT_PX_PER_MM
+        px_per_mm_source = "approximate_from_memory"
+        if answer != "":
+            px_per_mm = float(answer)
+            px_per_mm_source = "asked"
 
     prompts_path = common.analysis_dir(session) / "prompts.json"
     prompts = {}
@@ -259,13 +303,20 @@ def main():
         root_convention = "midline_above_floor"
         root_xy, root_source, half_width = root_v1(prompts, root_click_xy, session)
         if root_xy is None:
-            raise SystemExit("--v1-root potrebuje klike `root` (click_prompts.py).")
+            sys.exit("--v1-root needs `root` clicks (click_prompts.py).")
     else:
         root_convention = "floor_contact"
         root_xy, root_source = root_at_floor(prompts, root_click_xy, session, masks)
         if root_xy is None:
-            raise SystemExit("Ni korena: poženi run_sam2.py ali run_sam2_ref.py (maske) "
-                             "ali klikni plast `root` v click_prompts.py.")
+            print("No root: the lamella never stands in the masks and there are no `root` clicks.")
+            if not common.ask_yes_no("Open the click tool to click `root` (1x) and `floor` (2x)?", False):
+                sys.exit(f"Click `root` and `floor`: python scripts/click_prompts.py {session}, then calibrate again.")
+            common.run_step("click_prompts.py", [session])
+            prompts = common.load_prompts(session)
+            root_click_xy, root_click_spread = root_clicks_median(prompts)
+            root_xy, root_source = root_at_floor(prompts, root_click_xy, session, masks)
+            if root_xy is None:
+                sys.exit("Still no `root` click; calibration not written.")
 
     floor_angle = floor_angle_from_prompts(prompts)
     floor_source = "clicked"
@@ -282,6 +333,7 @@ def main():
         "skip_frame": skip_frame,
         "start_frame": start_frame,
         "seconds_per_frame": skip_frame / record_rate,
+        "timing_source": timing_source,
         "root_xy_px": root_xy,
         "root_source": root_source,
         "root_convention": root_convention,
@@ -290,24 +342,25 @@ def main():
         "edge_half_width_px": half_width,
         "floor_angle_rad": floor_angle,
         "floor_source": floor_source,
-        "px_per_mm": args.px_per_mm,
-        "px_per_mm_source": "approximate_from_memory",
+        "px_per_mm": px_per_mm,
+        "px_per_mm_source": px_per_mm_source,
         "mirror_x": mirror_x,
         "mirror_source": mirror_source,
     }
     out_path = common.analysis_dir(session) / "calibration.json"
     out_path.write_text(json.dumps(calibration, indent=1), encoding="utf-8")
 
-    print(f"{session}: {record_rate} fps, skipFrame {skip_frame}, startFrame {start_frame}")
-    print(f"koren: ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px [{root_source}, {root_convention}]")
+    print(f"{session}: {record_rate} fps, skipFrame {skip_frame}, startFrame {start_frame} [{timing_source}]")
+    print(f"root: ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px [{root_source}, {root_convention}]")
     if root_click_xy is not None:
-        print(f"  kliki root: mediana ({root_click_xy[0]:.1f}, {root_click_xy[1]:.1f}) px, "
-              f"razpon {root_click_spread:.1f} px")
+        print(f"  root clicks: median ({root_click_xy[0]:.1f}, {root_click_xy[1]:.1f}) px, "
+              f"spread {root_click_spread:.1f} px")
     if half_width is not None:
-        print(f"  polovica debeline {half_width:.1f} px")
-    print(f"tla: {math.degrees(floor_angle):.2f} deg [{floor_source}]")
-    print(f"merilo: {args.px_per_mm} px/mm, zrcaljenje x: {mirror_x} [{mirror_source}]")
+        print(f"  half thickness {half_width:.1f} px")
+    print(f"floor: {math.degrees(floor_angle):.2f} deg [{floor_source}]")
+    print(f"scale: {px_per_mm} px/mm [{px_per_mm_source}], mirror x: {mirror_x} [{mirror_source}]")
     print(f"-> {out_path}")
+    print(f"Next: python scripts/refine2.py {session}")
 
 
 if __name__ == "__main__":

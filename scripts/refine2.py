@@ -503,19 +503,19 @@ def contact_end(line_px, half_width, calibration):
 
 def main():
     """Prilega model v2 vsem posnetkom seje in zapiše centerlines_<tag>.npz, frames_<tag>.csv."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Strip model fit (v2) -> centerlines_fit2.npz, frames_fit2.csv")
     parser.add_argument("session")
-    parser.add_argument("--points", type=int, default=50)
+    parser.add_argument("--points", type=int, default=50, help="output points along the centerline")
     parser.add_argument("--knots", type=int, default=8)
     parser.add_argument("--smoothness", type=float, default=8.0)
-    parser.add_argument("--temporal-weight", type=float, default=0.0, help="0 = brez glajenja v prileganju")
-    parser.add_argument("--time-window", type=int, default=5, help="Savitzky-Golay po prileganju, 1 = brez")
-    parser.add_argument("--free-root-tangent", action="store_true", help="tangenta v korenu ni vpeta")
+    parser.add_argument("--temporal-weight", type=float, default=0.0, help="0 = no temporal term in the fit")
+    parser.add_argument("--time-window", type=int, default=5, help="Savitzky-Golay window after the fit, 1 = none")
+    parser.add_argument("--free-root-tangent", action="store_true", help="do not clamp the root tangent")
     parser.add_argument("--root", choices=["base", "calibration"], default="base")
     parser.add_argument("--ignore-root", type=float, default=0.0)
     parser.add_argument("--root-outside-weight", type=float, default=1.0)
-    parser.add_argument("--cover-weight", type=float, default=1.0, help="0 = brez ostanka pokritosti")
-    parser.add_argument("--tag", default="fit2", help="izhodi: centerlines_<tag>.npz, frames_<tag>.csv")
+    parser.add_argument("--cover-weight", type=float, default=1.0, help="0 = no coverage residual")
+    parser.add_argument("--tag", default="fit2", help="outputs: centerlines_<tag>.npz, frames_<tag>.csv")
     args = parser.parse_args()
     session = common.short_name(args.session)
     out_dir = common.analysis_dir(session)
@@ -547,7 +547,8 @@ def main():
         root_xy = calibration["root_xy_px"]
         if args.root == "base":
             if base_root is None:
-                raise SystemExit("Ni skoraj pokončnih posnetkov za koren; uporabi --root calibration.")
+                raise SystemExit("No near-vertical frames to find the root; use --root calibration "
+                                 "(root from calibration.json, e.g. from `root` clicks).")
             root_xy = base_root
             root_source = f"base_of_standing_strip ({vertical_count} frames)"
 
@@ -679,19 +680,23 @@ def main():
                 ";".join(notes),
             ])
 
-    print(f"{session}: {frame_count} posnetkov, {options.knots} vozlišč, gladkost {options.smoothness}, "
-          f"čas v prileganju {options.temporal_weight}, SG okno {args.time_window}, "
-          f"vpeta tangenta {options.clamp_root}")
-    print(f"koren: ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px [{root_source}], v1: "
+    print(f"{session}: {frame_count} frames, {options.knots} knots, smoothness {options.smoothness}, "
+          f"temporal weight {options.temporal_weight}, SG window {args.time_window}, "
+          f"clamped root tangent {options.clamp_root}")
+    print(f"root: ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px [{root_source}], calibration.json: "
           f"({calibration['root_xy_px'][0]:.1f}, {calibration['root_xy_px'][1]:.1f})")
-    print(f"L = {length / px_per_mm:.3f} mm ({length:.1f} px), debelina 2h = "
+    print(f"L = {length / px_per_mm:.3f} mm ({length:.1f} px), thickness 2h = "
           f"{2 * half_width / px_per_mm:.3f} mm ({2 * half_width:.1f} px)")
-    print(f"odstopanje bokov od maske (prosti del): mediana {np.nanmedian(free_rms):.2f} px, "
-          f"največ {np.nanmax(free_rms):.2f} px; korenski del mediana {np.nanmedian(root_rms):.2f} px; "
-          f"sigma konice mediana {np.nanmedian(fit['sigma']):.2f} px")
-    print(f"QC: {flagged} posnetkov označenih; korenski del ocenjen na "
-          f"{int(np.sum(root_bend > ROOT_BEND_QC_DEG))} posnetkih")
+    print(f"sides vs mask edge (free part): median {np.nanmedian(free_rms):.2f} px, "
+          f"max {np.nanmax(free_rms):.2f} px; root part median {np.nanmedian(root_rms):.2f} px; "
+          f"tip sigma median {np.nanmedian(fit['sigma']):.2f} px")
+    print(f"QC: {flagged} frames flagged (qc_ok = 0); root part estimated on "
+          f"{int(np.sum(root_bend > ROOT_BEND_QC_DEG))} frames")
     print(f"-> {out_dir / f'centerlines_{args.tag}.npz'}, {csv_path} ({time.time() - started:.0f} s)")
+    if flagged > 0.05 * frame_count:
+        print(f"WARNING: more than 5 % of frames do not fit. Check the masks: "
+              f"python scripts/check_masks.py {session} and the overlay GIF.")
+    print(f"Next: python scripts/overlay.py {session} --tag {args.tag}")
 
 
 if __name__ == "__main__":

@@ -81,7 +81,7 @@ def draw_camera(ax, image, labels, line_px, tip_trail_px, root_xy, half_width_px
     ax.plot(line_px[-1, 0], line_px[-1, 1], "o", color="#00e5ff", ms=4)
     ax.plot(root_xy[0], root_xy[1], "s", color="white", ms=4, mec="black")
     ax.set_axis_off()
-    ax.set_title("kamera + SAM 2 + središčnica", fontsize=10)
+    ax.set_title("camera + SAM 2 + centerline", fontsize=10)
 
 
 def draw_reconstruction(ax, lines_mm, index, times_ms, limits, mirror_x):
@@ -109,23 +109,23 @@ def draw_reconstruction(ax, lines_mm, index, times_ms, limits, mirror_x):
     ax.set_xlabel("x [mm]")
     if mirror_x:
         ax.invert_xaxis()  # x narašča v levo, kot leži lamela na kameri
-        ax.set_xlabel("x [mm] (os obrnjena, kot na kameri)")
+        ax.set_xlabel("x [mm] (axis flipped, as on the camera)")
     ax.set_ylabel("y [mm]")
-    ax.set_title("rekonstrukcija sprednjega roba", fontsize=10)
+    ax.set_title("front edge reconstruction", fontsize=10)
 
 
-def draw_angles(ax, times_ms, tip_deg, index, label="kot konice (zadnjih 20 %)"):
+def draw_angles(ax, times_ms, tip_deg, index, label="tip angle (last 20 %)"):
     """Nariše kot konice v času ter navpično črto ob trenutnem času. label: opis krivulje v legendi."""
     ax.plot(times_ms, tip_deg, color="0.8", lw=1)
     ax.plot(times_ms[: index + 1], tip_deg[: index + 1], color="#e67e22", lw=1.6, label=label)
     ax.axhline(90, color="0.4", lw=0.8, ls="--")
     ax.axvline(times_ms[index], color="black", lw=0.8)
     ax.set_xlabel("t [ms]")
-    ax.set_ylabel("kot od tal [°]")
+    ax.set_ylabel("angle from floor [°]")
     ax.set_ylim(-10, 140)
     ax.grid(alpha=0.3)
     ax.legend(loc="lower right", fontsize=8)
-    ax.set_title("kot v času (90° = navpično)", fontsize=10)
+    ax.set_title("angle in time (90° = vertical)", fontsize=10)
 
 
 def figure_to_array(fig):
@@ -154,10 +154,10 @@ def make_gif(mp4_path, gif_path, width, fps):
 
 def main():
     """Nariše vse posnetke aktivnega dela in jih zapiše v mp4 in gif."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Overlay video: camera + mask + model, shape in mm, tip angle")
     parser.add_argument("session")
-    parser.add_argument("--fit", action="store_true", help="uporabi model iz refine.py")
-    parser.add_argument("--tag", default=None, help="npr. fit2: model iz refine2.py (centerlines_fit2.npz)")
+    parser.add_argument("--fit", action="store_true", help="use the v1 model from refine.py")
+    parser.add_argument("--tag", default=None, help="e.g. fit2: model from refine2.py (centerlines_fit2.npz)")
     parser.add_argument("--fps", type=int, default=20)
     parser.add_argument("--gif-width", type=int, default=960)
     args = parser.parse_args()
@@ -177,13 +177,13 @@ def main():
     calibration = json.loads((out_dir / calibration_name).read_text(encoding="utf-8"))
     centerlines = np.load(out_dir / f"centerlines{suffix}.npz")
     half_width_px = None
-    camera_title = "kamera + SAM 2 + središčnica"
+    camera_title = "camera + SAM 2 + centerline"
     if args.fit:
         half_width_px = float(centerlines["half_width_mm"]) * calibration["px_per_mm"]
-        camera_title = "kamera + SAM 2 + model traku"
-    angle_label = "kot konice (zadnjih 20 %)"
+        camera_title = "camera + SAM 2 + strip model"
+    angle_label = "tip angle (last 20 %)"
     if args.tag is not None:
-        angle_label = "kot konice θ(L) iz modela"
+        angle_label = "tip angle θ(L) from the model"
     lines_px = centerlines["xy_px"]
     lines_mm = centerlines["xy_mm"]
     frame_numbers = centerlines["frame"]
@@ -228,9 +228,11 @@ def main():
 
     gif_path = out_dir / f"overlay{suffix}.gif"
     make_gif(mp4_path, gif_path, args.gif_width, min(args.fps, 15))
-    print(f"{session}: {len(frame_numbers)} posnetkov, {args.fps} fps, upočasnjeno ~{slow_motion:.0f}×")
+    print(f"{session}: {len(frame_numbers)} frames, {args.fps} fps, slowed down ~{slow_motion:.0f}×")
     print(f"-> {mp4_path}")
     print(f"-> {gif_path}")
+    if common.ask_yes_no("Open the GIF?", False):
+        common.open_file(gif_path)
 
 
 if __name__ == "__main__":

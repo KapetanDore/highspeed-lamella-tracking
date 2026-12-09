@@ -9,6 +9,7 @@ Shrani analysis/<seja>/checks/motion.png.
 Uporaba: .venv/bin/python scripts/find_motion.py CCW_snap1 [min_fraction margin]
 """
 
+import json
 import sys
 
 from common import analysis_dir, load_jpgs
@@ -88,11 +89,18 @@ def main(session: str, min_fraction: float = DEFAULT_MIN_FRACTION, margin: int =
     checks_dir.mkdir(exist_ok=True)
     save_motion_plot(checks_dir / "motion.png", session, motion, threshold, frame_range)
 
+    # motion.json: aktivni razpon za run_sam2_ref.py in run_sam2.py (privzet razpon, ko ga ne podaš).
+    summary = {"frame_count": len(motion), "first": None, "last": None}
     if frame_range is None:
         print(f"{session}: no motion above threshold")
     else:
         first, last = frame_range
+        summary["first"] = int(first)
+        summary["last"] = int(last)
         print(f"{session}: active frames {first}-{last} of {len(motion)}")
+        if first == 0:
+            print("  moving from the first frame (sweep): run SAM 2 on the whole session")
+    (analysis_dir(session) / "motion.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

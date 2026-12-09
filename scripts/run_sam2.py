@@ -9,7 +9,8 @@ Ghostty riše na istem GPU in sicer zamuja).
 Izhod: analysis/<seja>/<out> (privzeto sam2_labels.npz) z `labels` (T, H, W) uint8.
 
 Uporaba: .venv/bin/python scripts/run_sam2.py CCW_snap1 [first last] [--model tiny|small]
-       [--pause 0.3] [--out sam2_labels.npz]
+       [--pause 0.3] [--out sam2_labels.npz] [--overwrite]
+Brez razpona vpraša za aktivni del iz motion.json (find_motion.py). Brez klikov ponudi click_prompts.py.
 """
 
 import argparse
@@ -21,8 +22,13 @@ from common import (  # pred torch
     MODELS,
     MemoryGuard,
     analysis_dir,
+    ask_yes_no,
+    choose_frame_range,
+    confirm_overwrite,
     load_frame_range,
     load_prompts,
+    require_checkpoint,
+    run_step,
     torch_device,
 )
 
@@ -32,6 +38,7 @@ import torch
 from PIL import Image
 from sam2.build_sam import build_sam2_video_predictor
 
+WEIGHTS_URL = "https://dl.fbaipublicfiles.com/segment_anything_2/092824/"
 MODEL_FILES = {  # ime -> (konfiguracija v paketu sam2, checkpoint)
     "tiny": ("configs/sam2.1/sam2.1_hiera_t.yaml", MODELS / "sam2.1_hiera_tiny.pt"),
     "small": ("configs/sam2.1/sam2.1_hiera_s.yaml", MODELS / "sam2.1_hiera_small.pt"),
@@ -112,19 +119,32 @@ def logits_to_labels(logits: np.ndarray, obj_ids, height: int, width: int) -> np
     return labels
 
 
+def load_model(model: str):
+    """Vrne napovedovalnik SAM 2 za video (tiny ali small); brez uteži konča z navodilom za prenos."""
+    config, checkpoint = MODEL_FILES[model]
+    require_checkpoint(checkpoint, WEIGHTS_URL + checkpoint.name)
+    return build_sam2_video_predictor(config, str(checkpoint), device=torch_device())
+
+
 def main(session: str, first: int | None = None, last: int | None = None,
-         model: str = "tiny", pause: float = 0.3, out: str = "sam2_labels.npz"):
+         model: str = "tiny", pause: float = 0.3, out: str = "sam2_labels.npz", overwrite: bool = False):
     """Segmentira posnetke od first do last seje `session` in shrani oznake v analysis/<seja>/<out>."""
     out_dir = analysis_dir(session)
+    confirm_overwrite(out_dir / out, overwrite)
+    if not (out_dir / "prompts.json").exists():
+        if not ask_yes_no("No clicks for this session yet. Open the click tool now?", False):
+            sys.exit("Click first: python scripts/click_prompts.py " + session)
+        run_step("click_prompts.py", [session])
+    first, last = choose_frame_range(session, first, last)
     prompts = load_prompts(session)
     frames, first, last = load_frame_range(session, first, last)
 
     clicks = collect_clicks(prompts, first, last)
     if not clicks:
-        sys.exit(f"no edge/face clicks in frames {first}-{last}")
+        sys.exit(f"No edge/face clicks in frames {first}-{last}: python scripts/click_prompts.py {session}")
+    print(f"SAM 2 from clicks on {len(clicks)} frames, frames {first}-{last}")
 
-    config, checkpoint = MODEL_FILES[model]
-    predictor = build_sam2_video_predictor(config, str(checkpoint), device=torch_device())
+    predictor = load_model(model)
     height, width = frames.shape[1:]
 
     def load_lazy_frames(**kwargs):
@@ -160,18 +180,20 @@ def main(session: str, first: int | None = None, last: int | None = None,
     np.savez_compressed(out_dir / out, labels=result, first_frame=first,
                         objects=json.dumps(OBJECTS), model=model)
     edge_pixels = (result == 1).sum(axis=(1, 2))  # pikslov roba na posnetek
-    print(f"{model}, pause {pause} s: {len(frames)} frames in {time.time() - start:.0f} s -> {out}; "
+    print(f"{model}, pause {pause} s: {len(frames)} frames in {time.time() - start:.0f} s -> {out_dir / out}; "
           f"edge pixels per frame min/median/max = "
           f"{edge_pixels.min()}/{int(np.median(edge_pixels))}/{edge_pixels.max()}")
+    print(f"Next: python scripts/check_masks.py {session}")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="SAM 2 masks (1 front edge, 2 face) from clicks in prompts.json")
     parser.add_argument("session")
     parser.add_argument("range", nargs="*", type=int, help="first last frame")
     parser.add_argument("--model", choices=MODEL_FILES, default="tiny")
     parser.add_argument("--pause", type=float, default=0.3, help="seconds of GPU idle per frame")
     parser.add_argument("--out", default="sam2_labels.npz")
+    parser.add_argument("--overwrite", action="store_true", help="overwrite --out without asking")
     args = parser.parse_args()
 
     first = None
@@ -180,4 +202,4 @@ if __name__ == "__main__":
         first = args.range[0]
     if len(args.range) > 1:
         last = args.range[1]
-    main(args.session, first, last, model=args.model, pause=args.pause, out=args.out)
+    main(args.session, first, last, model=args.model, pause=args.pause, out=args.out, overwrite=args.overwrite)

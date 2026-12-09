@@ -1,9 +1,12 @@
 """SAM 2 brez klikov: maske iz referenčne seje kot spomin -> analysis/<seja>/sam2_labels.npz.
 
 Uporaba:
-    .venv/bin/python scripts/run_sam2_ref.py CCW_sweep1 [first last] [--ref CCW_snap1]
+    .venv/bin/python scripts/run_sam2_ref.py CCW_sweep1 [first last] [--ref references/CCW_snap1.npz]
         [--ref-frames 130 195 338] [--shift DX DY] [--model tiny] [--pause 0.3]
         [--out sam2_labels.npz] [--overwrite] [--mirror auto|yes|no]
+
+--ref je paket iz make_reference.py (privzeto references/CCW_snap1.npz) ali ime obdelane seje
+(potem --ref-frames izbere posnetke). Brez razpona vpraša za aktivni del iz motion.json.
 
 Zamisel: pred posnetke ciljne seje postavimo nekaj posnetkov referenčne seje (ležeča, nagnjena,
 stoječa lamela) skupaj z njihovimi preverjenimi maskami SAM 2. SAM 2 jih dobi z add_new_mask
@@ -16,7 +19,7 @@ lamele, in referenca se premakne tako, da se korena ujemata. `--shift DX DY` ga 
 
 Preizkus 9. 12. (ročni premik): CCW_sweep1, CCW_sweep3, CW_sweep2 brez klikov, maske čiste,
 IoU sosednjih posnetkov >= 0,92, ~7 min na sejo, največ 3,4 GB.
-Obstoječega izhoda ne prepiše brez `--overwrite`.
+Obstoječ izhod prepiše šele po potrditvi (y) ali z `--overwrite`.
 """
 
 import argparse
@@ -27,86 +30,74 @@ import time
 from common import (  # pred torch
     MemoryGuard,
     analysis_dir,
+    ask_text,
+    ask_yes_no,
+    choose_frame_range,
+    confirm_overwrite,
+    is_interactive,
     load_frame_range,
+    open_file,
     short_name,
-    torch_device,
 )
 
 import numpy as np
 import sam2.sam2_video_predictor as sam2_video
 import torch
-from PIL import Image
-from sam2.build_sam import build_sam2_video_predictor
 
 from centerline import EDGE_LABEL, clean_mask
+from make_reference import load_reference
 from refine2 import find_base_root
-from run_sam2 import MODEL_FILES, OBJECTS, LazyFrames, logits_to_labels
+from run_sam2 import MODEL_FILES, OBJECTS, LazyFrames, load_model, logits_to_labels
 
 PROBE_FRAMES = 8  # število posnetkov v predhodnem prehodu za oceno premika
+DEFAULT_REFERENCE = "references/CCW_snap1.npz"  # paket iz make_reference.py (kliki in maske CCW_snap1)
 
 
-def direction(session):
-    """Vrne smer vrtenja seje iz imena: 'CCW', 'CW' ali None, če ime smeri ne pove."""
+def session_lies_left_from_name(session):
+    """Vrne True (CCW: ležeča lamela levo od korena), False (CW) ali None, če ime smeri ne pove."""
     name = short_name(session)
     if "CCW" in name:  # najprej CCW, ker 'CCW' vsebuje tudi 'CW'
-        return "CCW"
+        return True
     if "CW" in name:
-        return "CW"
+        return False
     return None
 
 
-def decide_mirror(choice, session, ref_session):
-    """Vrne True, če je treba reference zrcaliti: --mirror yes/no ali auto iz imen sej."""
+def decide_mirror(choice, session, reference):
+    """Vrne True, če je treba reference zrcaliti: --mirror yes/no, sicer primerja stran ležeče lamele.
+
+    Stran pri cilju: iz imena (CW/CCW), sicer vpraša v terminalu (ponudi prvi posnetek za ogled).
+    """
     if choice == "yes":
         return True
     if choice == "no":
         return False
-    target_direction = direction(session)
-    ref_direction = direction(ref_session)
-    if target_direction is None or ref_direction is None:
-        sys.exit("Iz imen sej ni razvidno, ali je smer ista (CW/CCW): podaj --mirror yes ali --mirror no "
-                 "(yes = lamela leži na drugi strani korena kot v referenci).")
-    return target_direction != ref_direction
+    target_left = session_lies_left_from_name(session)
+    if target_left is None:
+        if not is_interactive():
+            sys.exit("The session name has no CW/CCW: pass --mirror yes (lamella lies on the other side "
+                     "of the root than in the reference) or --mirror no.")
+        first_jpg = analysis_dir(session) / "jpg" / "00000.jpg"
+        if first_jpg.exists() and ask_yes_no("Open the first frame to see where the lamella lies?", True):
+            open_file(first_jpg)
+        target_left = ask_yes_no(f"In {session}, does the lying lamella lie LEFT of its root?", False)
+    return target_left != reference["lies_left"]
 
 
-def reference_root(ref_labels):
-    """Vrne koren referenčne seje (x, y) px: dno stoječe lamele v njenih maskah (T, H, W).
-
-    Vedno iz mask, z istim postopkom kot pri cilju (estimate_shift), da se korena zagotovo ujemata.
-    """
-    masks = []
-    for frame_labels in ref_labels:
-        masks.append(clean_mask(frame_labels == EDGE_LABEL))
-    root_xy, _, _ = find_base_root(masks)
-    if root_xy is None:
-        sys.exit("V referenčni seji lamela nikjer ne stoji; korena reference ni mogoče določiti")
-    return root_xy
-
-
-def load_references(ref_session, ref_frames, mirror):
-    """Vrne slike (seznam uint8 (H, W)) in oznake (seznam uint8) referenčnih posnetkov ter koren.
+def prepare_references(reference, mirror):
+    """Vrne slike (seznam uint8 (H, W)), oznake (seznam uint8) in koren (x, y) referenc.
 
     mirror=True: slike, oznake in koren zrcalimo levo-desno.
     """
-    ref_dir = analysis_dir(ref_session)
-    labels_file = np.load(ref_dir / "sam2_labels.npz")
-    all_labels = labels_file["labels"]
-    ref_first = int(labels_file["first_frame"])
-    ref_last = ref_first + len(all_labels) - 1
-    root_xy = list(reference_root(all_labels))
     images = []
     labels = []
-    for frame in ref_frames:
-        # Brez te preverbe bi negativen indeks tiho vzel masko drugega posnetka.
-        if frame < ref_first or frame > ref_last:
-            sys.exit(f"Referenčni posnetek {frame} ni v maskah {ref_session} ({ref_first} do {ref_last})")
-        image = np.array(Image.open(ref_dir / "jpg" / f"{frame:05d}.jpg"))
-        frame_labels = all_labels[frame - ref_first]
+    for image, frame_labels in zip(reference["images"], reference["labels"]):
         if mirror:
             image = image[:, ::-1]  # [:, ::-1] obrne vrstni red stolpcev = zrcaljenje levo-desno
             frame_labels = frame_labels[:, ::-1]
-        images.append(image)
-        labels.append(frame_labels)
+        images.append(np.ascontiguousarray(image))
+        labels.append(np.ascontiguousarray(frame_labels))
+    root_xy = [float(reference["root_xy"][0]), float(reference["root_xy"][1])]
     if mirror:
         width = images[0].shape[1]
         root_xy[0] = (width - 1) - root_xy[0]
@@ -191,27 +182,38 @@ def estimate_shift(predictor, images, labels, ref_root, frames, pause):
     return None, None
 
 
+def ask_shift():
+    """Vpraša za premik referenc 'DX DY' v terminalu; vrne (dx, dy) ali None (prekini)."""
+    print("The shift of the references could not be estimated: the lamella does not stand in the")
+    print("first or last frames. Shift = reference root minus this session's root, in px.")
+    answer = ask_text("Enter shift as 'DX DY' (Enter = abort)", "")
+    parts = answer.split()
+    if len(parts) != 2:
+        return None
+    return int(parts[0]), int(parts[1])
+
+
 def main():
     """Prebere argumente, oceni premik referenc, segmentira sejo in zapiše oznake."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="SAM 2 masks without clicks, using a reference as memory")
     parser.add_argument("session")
-    parser.add_argument("range", nargs="*", type=int, help="first last frame")
-    parser.add_argument("--ref", default="CCW_snap1")
-    parser.add_argument("--ref-frames", type=int, nargs="+", default=[130, 195, 338])
-    parser.add_argument("--shift", type=int, nargs=2, default=None, help="DX DY px, sicer samodejno")
+    parser.add_argument("range", nargs="*", type=int, help="first last frame (default: ask, from motion.json)")
+    parser.add_argument("--ref", default=DEFAULT_REFERENCE,
+                        help="reference bundle .npz (make_reference.py) or a processed session name")
+    parser.add_argument("--ref-frames", type=int, nargs="+", default=None,
+                        help="with a session name as --ref: frames to use (lying, lifting, standing)")
+    parser.add_argument("--shift", type=int, nargs=2, default=None, help="DX DY px (default: estimated)")
     parser.add_argument("--model", choices=MODEL_FILES, default="tiny")
     parser.add_argument("--pause", type=float, default=0.3, help="seconds of GPU idle per frame")
     parser.add_argument("--out", default="sam2_labels.npz")
-    parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--overwrite", action="store_true", help="overwrite --out without asking")
     parser.add_argument("--mirror", choices=["auto", "yes", "no"], default="auto",
-                        help="zrcaljenje referenc; auto = iz imen sej (CW/CCW)")
+                        help="mirror the references; auto = from CW/CCW in the names, else ask")
     args = parser.parse_args()
     session = short_name(args.session)  # dolgo ime mape -> kratko, npr. 'CCW_sweep1'
-    ref_session = short_name(args.ref)
 
     out_path = analysis_dir(session) / args.out
-    if out_path.exists() and not args.overwrite:
-        sys.exit(f"{out_path} že obstaja; izberi drug --out ali dodaj --overwrite")
+    confirm_overwrite(out_path, args.overwrite)
 
     first = None
     last = None
@@ -219,14 +221,17 @@ def main():
         first = args.range[0]
     if len(args.range) > 1:
         last = args.range[1]
+    first, last = choose_frame_range(session, first, last)
     frames, first, last = load_frame_range(session, first, last)
     height, width = frames.shape[1:]
 
-    mirror = decide_mirror(args.mirror, session, ref_session)
-    images, labels, ref_root = load_references(ref_session, args.ref_frames, mirror)
+    reference = load_reference(args.ref, args.ref_frames)
+    mirror = decide_mirror(args.mirror, session, reference)
+    images, labels, ref_root = prepare_references(reference, mirror)
+    print(f"{session}: frames {first}-{last}; reference {reference['source_session']} frames "
+          f"{list(reference['frames'])}, mirrored: {mirror}")
 
-    config, checkpoint = MODEL_FILES[args.model]
-    predictor = build_sam2_video_predictor(config, str(checkpoint), device=torch_device())
+    predictor = load_model(args.model)
 
     start = time.time()
     with MemoryGuard(), torch.inference_mode():  # inference_mode: brez gradientov, manj pomnilnika
@@ -238,8 +243,12 @@ def main():
             shift, target_root = estimate_shift(predictor, images, labels, ref_root, frames, args.pause)
             shift_source = "probe_base_root"
             if shift is None:
-                sys.exit("Lamela na začetku ali koncu seje ne stoji; premik podaj ročno z --shift DX DY")
-        print(f"zrcaljenje: {mirror}, premik referenc dx {shift[0]}, dy {shift[1]} px [{shift_source}]")
+                shift = ask_shift()
+                shift_source = "asked"
+                if shift is None:
+                    sys.exit("Aborted. Give the shift with --shift DX DY, or click this session "
+                             f"(click_prompts.py {session}, then run_sam2.py {session}).")
+        print(f"reference shift dx {shift[0]}, dy {shift[1]} px [{shift_source}]")
 
         ref_images, ref_labels = place_references(images, labels, shift, height, width)
         result = segment(predictor, ref_images, ref_labels, frames, args.pause)
@@ -250,17 +259,18 @@ def main():
         first_frame=first,
         objects=json.dumps(OBJECTS),
         model=args.model,
-        ref_session=ref_session,
-        ref_frames=np.array(args.ref_frames),
+        ref_session=reference["source_session"],
+        ref_frames=np.array(reference["frames"]),
         mirror=mirror,
         shift=np.array(shift),
         shift_source=shift_source,
     )
     edge_pixels = (result == EDGE_LABEL).sum(axis=(1, 2))  # pikslov roba na posnetek
-    print(f"{session}: {len(frames)} posnetkov v {time.time() - start:.0f} s -> {out_path.name}; "
-          f"pikslov roba min/mediana/max = {edge_pixels.min()}/{int(np.median(edge_pixels))}/{edge_pixels.max()}")
+    print(f"{session}: {len(frames)} frames in {time.time() - start:.0f} s -> {out_path}; "
+          f"edge pixels min/median/max = {edge_pixels.min()}/{int(np.median(edge_pixels))}/{edge_pixels.max()}")
     if target_root is not None:
-        print(f"koren cilja iz predhodnega prehoda: ({target_root[0]:.1f}, {target_root[1]:.1f}) px")
+        print(f"root of this session from the probe pass: ({target_root[0]:.1f}, {target_root[1]:.1f}) px")
+    print(f"Next: python scripts/check_masks.py {session}")
 
 
 if __name__ == "__main__":

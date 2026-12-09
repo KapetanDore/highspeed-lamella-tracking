@@ -111,6 +111,13 @@ def main(session: str, n_points: int | None = None):
     else:
         saved = {}
 
+    print("Click tool: pick a layer on the left, P = add points, S = select, Delete = remove.")
+    print("  edge  : front edge, on 2-3 frames (lying, lifting, standing)")
+    print("  face  : blurred dark face next to the edge")
+    print("  bg    : debris or background that must be neither (negative clicks)")
+    print("  root  : where the strip is attached to the floor (calibrate.py)")
+    print("  floor : two clicks on the floor line, far apart (calibrate.py)")
+    print("Close the window to save the clicks.")
     viewer = napari.Viewer(title=f"prompts: {session}")
     viewer.add_image(frames, name="frames")
     for name, color in LAYERS.items():

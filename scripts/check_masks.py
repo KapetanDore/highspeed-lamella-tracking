@@ -14,7 +14,8 @@ Za vsak posnetek preveri masko roba (oznaka 1):
 - iou: ujemanje s prejšnjim posnetkom (presek / unija) je pod --min-iou.
 
 Izhodna koda: 0 = maske v redu, 2 = sumljivih posnetkov je več kot --max-flagged (delež).
-Ob težavi izpiše sumljive posnetke in naslednje korake (kliki v click_prompts.py, run_sam2.py).
+Povzetek zapiše v mask_qc.json. Ob težavi vodi skozi popravek z vprašanji y/n: slika sumljivih
+posnetkov, pregled v napari (review.py), kliki (click_prompts.py), SAM 2 iz klikov (run_sam2.py).
 Preizkus 9. 12.: CCW_snap1 (kliki), CCW_sweep1, CCW_sweep3, CW_sweep2 (reference) brez zastavic.
 Meja za koren je 30 px: pri ležeči lameli temni notranji del upogiba ob korenu manjka v maski,
 zato je maska lahko ~18 px od korena (CCW_snap1), čeprav je pravilna.
@@ -22,7 +23,9 @@ zato je maska lahko ~18 px od korena (CCW_snap1), čeprav je pravilna.
 
 import argparse
 import csv
+import json
 import sys
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -34,6 +37,7 @@ matplotlib.use("Agg")  # brez okna, samo zapis slike
 import matplotlib.pyplot as plt
 
 import common
+from common import ask_yes_no, open_file, run_step
 from centerline import EDGE_LABEL, clean_mask
 from refine2 import find_base_root
 
@@ -134,14 +138,14 @@ def save_montage(session, labels, first_frame, frames, flag_text, out_path):
 
 def main():
     """Preveri maske seje, zapiše mask_qc.csv in sliko ter vrne izhodno kodo 0 ali 2."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Check SAM 2 masks frame by frame before the analysis")
     parser.add_argument("session")
     parser.add_argument("--file", default="sam2_labels.npz")
     parser.add_argument("--area-tolerance", type=float, default=0.3)
     parser.add_argument("--max-area-jump", type=float, default=0.07)
     parser.add_argument("--min-iou", type=float, default=0.7)
     parser.add_argument("--max-root-distance", type=float, default=30.0)
-    parser.add_argument("--max-flagged", type=float, default=0.02, help="delež sumljivih posnetkov, ki ga še sprejmemo")
+    parser.add_argument("--max-flagged", type=float, default=0.02, help="fraction of flagged frames still accepted")
     args = parser.parse_args()
     session = common.short_name(args.session)
     out_dir = common.analysis_dir(session)
@@ -206,36 +210,66 @@ def main():
     save_montage(session, labels, first_frame, sorted(set(montage_frames)), flag_text, montage_path)
 
     iou_values = np.array([metrics[4] for metrics in all_metrics])
-    print(f"{session}: {frame_count} posnetkov ({frame_numbers[0]} do {frame_numbers[-1]}), "
-          f"mediana površine roba {median_area:.0f} px, najmanjši IoU sosednjih {np.nanmin(iou_values):.2f}")
+    print(f"{session}: {frame_count} frames ({frame_numbers[0]}-{frame_numbers[-1]}), "
+          f"median edge area {median_area:.0f} px, lowest IoU of neighbours {np.nanmin(iou_values):.2f}")
     if has_root:
-        print(f"koren (dno stoječe lamele, {vertical_count} posnetkov): ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px")
+        print(f"root (base of the standing strip, {vertical_count} frames): ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px")
     else:
-        print("OPOZORILO: lamela nikjer ne stoji, preverba razdalje do korena izpuščena; "
-              "koren bo treba klikniti (plasti `root` in `floor` v click_prompts.py)")
+        print("WARNING: the lamella never stands, root distance check skipped; the root will have to be "
+              "clicked (layers `root` and `floor` in click_prompts.py)")
     for name in ["empty", "area", "jump", "pieces", "root", "iou"]:
-        count = sum(1 for text in flag_text.values() if name in text.split(";"))
+        count = 0
+        for text in flag_text.values():
+            if name in text.split(";"):
+                count += 1
         print(f"  {name:7s} {count}")
     print(f"-> {csv_path}, {montage_path}")
 
     flagged_fraction = len(flagged_frames) / frame_count
-    if flagged_fraction <= args.max_flagged:
-        print(f"V REDU: sumljivih {len(flagged_frames)} od {frame_count} posnetkov "
+    passed = flagged_fraction <= args.max_flagged
+    summary = {"file": args.file, "frames": frame_count, "flagged": len(flagged_frames), "ok": passed}
+    # Povzetek za configure.py --status; za druge datoteke mask (--file) pod svojim imenom.
+    summary_name = "mask_qc.json"
+    if args.file != "sam2_labels.npz":
+        summary_name = f"mask_qc_{Path(args.file).stem}.json"
+    (out_dir / summary_name).write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    if passed:
+        print(f"OK: {len(flagged_frames)} of {frame_count} frames flagged "
               f"({flagged_fraction:.1%} <= {args.max_flagged:.0%})")
         if len(flagged_frames) > 0:
-            print(f"  sumljivi: {frame_ranges(flagged_frames)} (refine2 jih označi v qc_note, če se model ne prilega)")
+            print(f"  flagged: {frame_ranges(flagged_frames)} (refine2 marks them in qc_note if the model does not fit)")
+        print(f"Next: python scripts/calibrate.py {session}")
         return 0
 
-    print(f"NE V REDU: sumljivih {len(flagged_frames)} od {frame_count} posnetkov ({flagged_fraction:.1%}):")
+    print(f"NOT OK: {len(flagged_frames)} of {frame_count} frames flagged ({flagged_fraction:.1%}):")
     print(f"  {frame_ranges(flagged_frames)}")
-    print("Naslednji koraki:")
-    print(f"  1. Poglej {montage_path} (in po potrebi review.py), ali je napaka res v maski.")
-    print(f"  2. click_prompts.py {session}: na 2 do 3 sumljivih posnetkih klikni `edge` (rob) in `face` "
-          f"(ploskev), drobir kot `bg`.")
-    print(f"  3. run_sam2.py {session} {frame_numbers[0]} {frame_numbers[-1]} --out sam2_labels.npz "
-          f"(kliki namesto referenc), nato znova check_masks.py.")
-    print(f"  Seja s kliki je lahko referenca za ostale seje iste postavitve: run_sam2_ref.py <seja> --ref {session}")
+    guide_fix(session, montage_path, flagged_frames, frame_numbers, args.file)
     return 2
+
+
+def guide_fix(session, montage_path, flagged_frames, frame_numbers, labels_file):
+    """Vodi uporabnika skozi popravek: ogled, kliki v napari, SAM 2 iz klikov (vsak korak y/n)."""
+    first = int(frame_numbers[0])
+    last = int(frame_numbers[-1])
+    print("To fix it: look at the flagged frames, click the edge on 2-3 of them, run SAM 2 from the clicks.")
+    if ask_yes_no(f"Open the picture of flagged frames ({montage_path.name})?", True):
+        open_file(montage_path)
+    if ask_yes_no("Open the masks in napari to look through all frames (review.py)?", False):
+        run_step("review.py", [session, labels_file])
+    if not ask_yes_no(f"Open the click tool now (click `edge` and `face`, e.g. on frames "
+                      f"{flagged_frames[0]}, {flagged_frames[len(flagged_frames) // 2]}, {flagged_frames[-1]})?", False):
+        print("Later: python scripts/click_prompts.py " + session)
+        print(f"then:  python scripts/run_sam2.py {session} {first} {last}")
+        return
+    run_step("click_prompts.py", [session])
+    if not ask_yes_no(f"Run SAM 2 from the clicks on frames {first}-{last} now (overwrites sam2_labels.npz)?", True):
+        print(f"Later: python scripts/run_sam2.py {session} {first} {last} --overwrite")
+        return
+    code = run_step("run_sam2.py", [session, first, last, "--overwrite"])
+    if code == 0:
+        run_step("check_masks.py", [session])
+    print("A session fixed with clicks can be the reference for the others of the same setup:")
+    print(f"  python scripts/make_reference.py {session} --frames <lying> <lifting> <standing>")
 
 
 if __name__ == "__main__":

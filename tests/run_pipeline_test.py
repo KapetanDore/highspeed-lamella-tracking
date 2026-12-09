@@ -7,8 +7,9 @@ Uporaba:
    Gibanje je dovolj počasno, da je IoU sosednjih posnetkov > 0,7 (kot pri pravih posnetkih).
 2. A: izvoz, gibanje, prave maske kot sam2_labels.npz, check_masks (mora biti V REDU, pokvarjene
    maske morajo pasti), calibrate, refine2, overlay. Primerja koren, zrcaljenje, L in konico z resnico.
-3. B (brez --skip-sam2): run_sam2_ref.py z A kot referenco (zrcaljenje in premik referenc),
-   nato isto kot pri A. Primerja maske SAM 2 z resnico (IoU).
+3. B (brez --skip-sam2): paket referenc iz A (make_reference.py), run_sam2_ref.py z njim
+   (zrcaljenje, premik referenc, razpon iz motion.json), nato isto kot pri A. Maske SAM 2 primerja z resnico (IoU).
+Skripte tečejo brez vprašanj (STRAIGHTAIR_NONINTERACTIVE=1, privzeti odgovori).
 
 Vsi izhodi so v --work (STRAIGHTAIR_DATA in STRAIGHTAIR_ANALYSIS), analysis/ projekta ostane nedotaknjen.
 Izhodna koda 0 = vse preverbe uspele.
@@ -66,8 +67,9 @@ def run_script(script, arguments, environment, allowed_codes=(0,)):
     command = [sys.executable, str(SCRIPTS / script)] + [str(argument) for argument in arguments]
     print(f"\n$ {script} {' '.join(str(argument) for argument in arguments)}", flush=True)
     started = time.time()
+    # stdin=DEVNULL: skripte ne vprašajo ničesar (vzamejo privzete odgovore).
     result = subprocess.run(command, env=environment, capture_output=True, text=True, encoding="utf-8",
-                            errors="replace")
+                            errors="replace", stdin=subprocess.DEVNULL)
     print(result.stdout.rstrip())
     if result.returncode not in allowed_codes:
         print(result.stderr.rstrip())
@@ -118,7 +120,7 @@ def check_fit(checks, analysis, name, truth, kind):
                  f"{length_px:.1f} px vs truth {float(truth['length_px']):.1f} ({length_error:.1%})")
 
     errors = tip_errors(analysis, name, truth)
-    frame_count = len(truth["tip_xy_px"])
+    frame_count = len(np.load(analysis / name / "sam2_labels.npz")["labels"])
     checks.check(f"{name} qc_ok frames", len(errors) >= 0.9 * frame_count, f"{len(errors)} of {frame_count}")
     checks.check(f"{name} tip error", np.median(errors) <= TIP_MEDIAN_PX[kind] and errors.max() <= TIP_MAX_PX[kind],
                  f"median {np.median(errors):.2f} px, max {errors.max():.2f} px "
@@ -150,6 +152,7 @@ def main():
     environment["STRAIGHTAIR_DATA"] = str(work / "data")
     environment["STRAIGHTAIR_ANALYSIS"] = str(analysis)
     environment["PYTHONIOENCODING"] = "utf-8"
+    environment["STRAIGHTAIR_NONINTERACTIVE"] = "1"
     checks = Checks()
     started = time.time()
 
@@ -190,10 +193,18 @@ def main():
         truth_b = make_session(work, "syn_CW_B", ["--direction", "CW", "--frames", "120", "--width", "350",
                                                   "--root-x", "70", "--seed", "1"])
         run_script("export_frames.py", ["syn_CW_B"], environment)
-        run_script("run_sam2_ref.py", ["syn_CW_B", "--ref", "syn_CCW_A", "--ref-frames", "5", "45", "115",
-                                       "--pause", "0"], environment)
-        labels_b = np.load(analysis / "syn_CW_B" / "sam2_labels.npz")["labels"]
-        iou = mask_iou(labels_b, truth_b["labels"])
+        run_script("find_motion.py", ["syn_CW_B"], environment)
+        run_script("configure.py", ["--status"], environment)
+        # Paket referenc iz A, kot ga kolega dobi za CCW_snap1.
+        bundle = work / "reference_syn_CCW_A.npz"
+        run_script("make_reference.py", ["syn_CCW_A", "--frames", "5", "45", "115", "--out", bundle], environment)
+        checks.check("reference bundle", bundle.exists() and bundle.with_suffix(".png").exists(), str(bundle))
+        run_script("run_sam2_ref.py", ["syn_CW_B", "--ref", bundle, "--pause", "0"], environment)
+        labels_file = np.load(analysis / "syn_CW_B" / "sam2_labels.npz")
+        labels_b = labels_file["labels"]
+        first_b = int(labels_file["first_frame"])  # razpon iz motion.json (find_motion.py)
+        checks.check("syn_CW_B frame range", len(labels_b) >= 60, f"frames {first_b}-{first_b + len(labels_b) - 1}")
+        iou = mask_iou(labels_b, truth_b["labels"][first_b:first_b + len(labels_b)])
         checks.check("syn_CW_B SAM 2 IoU vs truth", iou.min() >= MIN_IOU_SAM2,
                      f"min {iou.min():.3f}, median {np.median(iou):.3f} (limit {MIN_IOU_SAM2})")
         code = run_script("check_masks.py", ["syn_CW_B"], environment, allowed_codes=(0, 2))

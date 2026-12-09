@@ -4,15 +4,20 @@ Per-frame geometry of the lamella's front edge from Photron high-speed video: ce
 tip position and angle, curvature, floor contact, with QC flags and uncertainties.
 
 Each step is a separate command-line script in `scripts/`. Steps write their outputs to
-`analysis/<session>/`, and the next step reads them. Every step can be rerun on its own.
+`<outputs>/<session>/`, and the next step reads them. Every step can be rerun on its own.
 Two QC steps (`check_masks.py`, then the QC columns of `refine2.py`) tell you when automatic
-segmentation cannot be trusted and what to click to fix it.
+segmentation cannot be trusted, and walk you through fixing it.
 
-Comments and docstrings in the code are in Slovene; identifiers are in English.
+Everything runs in the terminal. Questions are answered with `y` (yes) or `n` (no); Enter takes
+the default shown in capitals (`[Y/n]`, `[y/N]`). A window opens only to click points or to view
+masks (napari), and on request to show a picture or GIF. Without a terminal (pipes, CI, or
+`STRAIGHTAIR_NONINTERACTIVE=1`), scripts take the default answers and never wait.
+
+Comments and docstrings in the code are in Slovene; identifiers and terminal output are in English.
 
 ## Install
 
-Python 3.12, from the project folder:
+Python 3.12, from the cloned folder:
 
 ```
 python -m venv .venv
@@ -28,7 +33,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Model weights go to `models/` (not in git):
+Model weights go to `models/` (not in git). A script that needs them prints the download command if they are missing:
 
 ```
 models/sam2.1_hiera_tiny.pt    https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt
@@ -38,60 +43,88 @@ models/sam2.1_hiera_small.pt   https://dl.fbaipublicfiles.com/segment_anything_2
 The device is chosen automatically: CUDA, then MPS, then CPU (`common.torch_device`).
 `ffmpeg` is not needed: GIFs use the binary bundled with `imageio-ffmpeg` if none is on `PATH`.
 
-## Data
+Check the install (about 4 min on a Mac; 0 failed checks expected):
 
-A session is one folder of Photron frames: 12-bit packed TIFFs whose names end in a 6-digit
-frame number (`*000123.tif`), plus the `.cihx` metadata file (frame rate, skip factor, trigger frame).
+```
+python tests/run_pipeline_test.py
+```
 
-| Environment variable | Default | Meaning |
-|---|---|---|
-| `STRAIGHTAIR_DATA` | project folder | folder that contains the session folders |
-| `STRAIGHTAIR_PREFIX` | `h5_w1_air_0-5Hz` | prefix stripped from folder names (`h5_w1_air_0-5HzCCW_snap1` -> `CCW_snap1`) |
-| `STRAIGHTAIR_MEMORY_GB` | `7` | RAM limit; heavy steps abort above it (`MemoryGuard`) |
-| `STRAIGHTAIR_ANALYSIS` | `<project>/analysis` | output folder |
+## Folders
 
-Every script takes the session as a short name, a full folder name or a path.
-Outputs go to `<STRAIGHTAIR_ANALYSIS>/<short name>/`. Raw folders are only read, never written.
+```
+python scripts/configure.py
+```
 
-Rotation direction and mirroring: in a `CCW` session the lying lamella is left of the root.
-`calibrate.py` detects the side from the masks. `run_sam2_ref.py` reads `CW`/`CCW` from the
-session names. If a name contains neither, pass `--mirror yes|no`.
+It asks for:
+- **data folder**: one subfolder per session, each with Photron frames (12-bit TIFFs whose names end
+  in a 6-digit frame number, `*000123.tif`) and the `.cihx` metadata file;
+- **output folder**: Enter = `outputs/` in the cloned folder;
+- **prefix**: optional, stripped from session folder names (`h5_w1_air_0-5HzCCW_snap1` -> `CCW_snap1`).
+
+It saves the answers to `straightair.json` (local, not in git) and prints the sessions it found,
+with the steps already done. `python scripts/configure.py --status` shows only the status. If no
+data folder is set, the first script you run asks for it.
+
+Every script takes the session as a short name, a full folder name or a path. Raw folders are
+only read, never written.
+
+Environment variables override `straightair.json` (used by the test): `STRAIGHTAIR_DATA`,
+`STRAIGHTAIR_ANALYSIS` (outputs), `STRAIGHTAIR_PREFIX`, `STRAIGHTAIR_MEMORY_GB` (RAM limit, default 7;
+heavy steps abort above it), `STRAIGHTAIR_NONINTERACTIVE=1`.
+
+## Reference: masks without clicks
+
+`references/CCW_snap1.npz` holds 3 frames of a checked session with their SAM 2 masks:
+lying, lifting and standing lamella. It also holds the root and the clicks (`prompts.json`) the masks
+were made from. `run_sam2_ref.py` gives them to SAM 2 as memory, so a new session needs no clicks.
+`references/CCW_snap1.png` shows them. It works when the setup looks similar: same kind of
+lamella, light and magnification. The camera crop may differ, and so may the side the lamella
+lies on (CW and CCW are mirrored automatically).
+
+For a different setup, make your own reference once:
+1. Click one session (`click_prompts.py`).
+2. Run `run_sam2.py` on it.
+3. Check it: `check_masks.py`, and look at the overlay GIF.
+4. `python scripts/make_reference.py <session> --frames <lying> <lifting> <standing>`
+5. Use it for the other sessions: `--ref references/<session>.npz`.
 
 ## Pipeline
 
 ```
 S=CCW_sweep1                     # PowerShell: $S = "CCW_sweep1"
 
-python scripts/export_frames.py $S            # 12-bit TIFF -> analysis/$S/jpg/00000.jpg ... (8-bit, one contrast stretch per session)
-python scripts/find_motion.py $S              # prints the active frame range, checks/motion.png
-
-# masks, no clicks: a verified reference session is used as SAM 2 memory
-python scripts/run_sam2_ref.py $S [first last] [--ref CCW_snap1] [--ref-frames 130 195 338]
-python scripts/check_masks.py $S              # exit code 0 = masks OK, 2 = see "When a check fails"
-
-python scripts/calibrate.py $S [--px-per-mm 60]   # time, root, floor, scale, mirroring -> calibration.json
+python scripts/export_frames.py $S            # 12-bit TIFF -> <outputs>/$S/jpg/00000.jpg ... (8-bit, one contrast stretch per session)
+python scripts/find_motion.py $S              # active frame range -> motion.json, checks/motion.png
+python scripts/run_sam2_ref.py $S             # masks without clicks (asks to use the active range)
+python scripts/check_masks.py $S              # OK, or guides you through clicking (y/n)
+python scripts/calibrate.py $S                # time, root, floor, scale (asks), mirroring -> calibration.json
 python scripts/refine2.py $S                  # strip model fit -> centerlines_fit2.npz, frames_fit2.csv
-python scripts/overlay.py $S --tag fit2       # overlay_fit2.mp4 / .gif for a visual check
+python scripts/overlay.py $S --tag fit2       # overlay_fit2.mp4 / .gif (asks to open it)
 ```
 
-Frame numbers in the scripts (`first last`, `--ref-frames`) are indices of the exported JPEGs (0-based).
+Each script ends with the command for the next step.
+
+Frame numbers in the scripts (`first last`, `--frames`) are indices of the exported JPEGs (0-based).
 They are not camera frame numbers. Time is in `t_ms` of the output.
 
-Snap sessions: run SAM 2 only on the active range from `find_motion.py`. Most frames are still, so
-this saves time and avoids drift. Sweep sessions (every 10th frame saved) move from the start, so
-run them whole.
+Range: without `first last`, `run_sam2_ref.py` and `run_sam2.py` use the active range from
+`find_motion.py`. They ask first, and take the whole session when the lamella moves from the
+first frame (sweeps, every 10th frame saved).
+
+Existing outputs are overwritten only after a `y`, or with `--overwrite`.
 
 ### What each step does
 
 | Script | Method | Output |
 |---|---|---|
-| `run_sam2_ref.py` | SAM 2.1 video predictor. 3 frames of the reference session (lying, lifting, standing) with their verified masks are prepended and given as `add_new_mask` conditioning frames, then propagated through the target. The reference is shifted so that its root meets the target's root. The target root comes from a short probe pass on the first and last 8 frames. CW/CCW pairs are mirrored about the root. | `sam2_labels.npz`: `labels` (T, H, W) uint8, 0 background, 1 front edge, 2 blurred face |
-| `check_masks.py` | per-frame checks on the edge mask (below) | `mask_qc.csv`, `checks/mask_qc.png` |
+| `run_sam2_ref.py` | SAM 2.1 video predictor. The 3 frames of the reference bundle (lying, lifting, standing) with their verified masks are prepended and given as `add_new_mask` conditioning frames, then propagated through the target. The reference is shifted so that its root meets the target's root. The target root comes from a short probe pass on the first and last 8 frames. CW/CCW pairs are mirrored about the root. | `sam2_labels.npz`: `labels` (T, H, W) uint8, 0 background, 1 front edge, 2 blurred face |
+| `check_masks.py` | per-frame checks on the edge mask (below) | `mask_qc.csv`, `mask_qc.json`, `checks/mask_qc.png` |
 | `calibrate.py` | time from `.cihx`. Root = base of the standing strip in the masks, otherwise `root` clicks on the floor, otherwise the CoTracker still point. Floor from `floor` clicks, otherwise horizontal. Mirroring from masks. | `calibration.json` (every value with its `*_source`) |
 | `refine2.py` | Strip of constant length L and thickness 2h, clamped at the root perpendicular to the floor. Tangent angle φ(s) is a cubic spline over 8 knots. Robust least squares (soft L1) on the signed distance of both sides to the mask edge, plus tip, mask-coverage, smoothness and free-tip terms. L and h are fitted on near-vertical frames, then fixed. Savitzky-Golay (window 5) in time on the knot angles, per run of valid frames. θ(s), κ(s) = dθ/ds and the tip angle come analytically from the spline. Tip σ comes from the Jacobian. | `centerlines_fit2.npz`, `frames_fit2.csv`, `calibration_fit2.json` |
 | `overlay.py --tag fit2` | camera + mask + model outline, shape in mm, tip angle vs time | `overlay_fit2.mp4`, `overlay_fit2.gif` |
 
-Older steps, kept for comparison: `run_sam2.py` (SAM 2 from clicks), `run_cotracker.py`,
+`run_sam2.py` makes masks from clicks (first session of a new setup, or a fix). Older steps, kept
+for comparison: `run_cotracker.py`,
 `centerline.py` (skeleton centerline, v1) and `refine.py` (strip model v1, root half a thickness
 above the floor; use `calibrate.py --v1-root` for these).
 
@@ -108,32 +141,36 @@ above the floor; use `calibrate.py --v1-root` for these).
 | `root` | mask farther than this from the root (wrong object) | 30 px (`--max-root-distance`) |
 | `iou` | intersection over union with the previous frame | < 0.7 (`--min-iou`) |
 
-The session fails when more than 2 % of frames are flagged (`--max-flagged`). The script prints
-the flagged frames and the next steps:
+The session fails when more than 2 % of frames are flagged (`--max-flagged`). The script then
+lists the flagged frames and asks, step by step:
 
-1. Look at `checks/mask_qc.png`, or `python scripts/review.py $S` (napari), to confirm the mask is wrong.
-2. `python scripts/click_prompts.py $S`: on 2 or 3 flagged frames, click `edge` (front edge) and
-   `face` (blurred face), and `bg` on debris. Close the window to save `prompts.json`.
-3. `python scripts/run_sam2.py $S first last` (masks from clicks), then `check_masks.py` again.
+```
+Open the picture of flagged frames (mask_qc.png)? [Y/n]
+Open the masks in napari to look through all frames (review.py)? [y/N]
+Open the click tool now (click `edge` and `face`, e.g. on frames 137, 168, 182)? [y/N]
+Run SAM 2 from the clicks on frames 118-338 now (overwrites sam2_labels.npz)? [Y/n]
+```
 
-A session fixed this way becomes a reference for the other sessions of the same setup:
-`run_sam2_ref.py <other session> --ref $S --ref-frames <lying> <lifting> <standing>`.
-For a new setup (other lamella, light or camera position), do this once on one session. Then
-run the other sessions with `--ref` pointing to it.
+In the click tool, click the front edge (`edge`), the blurred face (`face`) and debris (`bg`)
+on 2 or 3 frames. Close the window to save `prompts.json`. SAM 2 then runs from the clicks
+(`run_sam2.py`) and the masks are checked again. A session fixed this way can be made into a
+reference for the other sessions of the same setup (see above).
 
-### `run_sam2_ref.py` stops with "Lamela na začetku ali koncu seje ne stoji"
+### `run_sam2_ref.py`
 
-The reference shift is estimated from frames where the lamella stands. If neither the first nor
-the last 8 frames show it standing, give the shift yourself: `--shift DX DY` (px, reference minus
-target root position). Or use a clicked session (above).
+- **Shift not estimated**: the shift is estimated from frames where the lamella stands. If it
+  stands in neither the first nor the last 8 frames, the script asks for `DX DY` (px, reference
+  root minus this session's root), or use `--shift DX DY`. Or click the session (above).
+- **No CW/CCW in the session name**: it asks whether the lying lamella lies left of its root, and
+  offers to open the first frame. Or use `--mirror yes|no`.
 
 ### `calibrate.py`
 
-- **"Ni korena"**: there are no masks and no clicks. Run SAM 2 first, or click `root`.
-- **Lamella never stands** (`root_source` is not `estimated_base_of_standing_strip`): click `root`
-  (where the strip is attached, on the floor) and two `floor` points in `click_prompts.py`.
-- **"Zrcaljenja ni mogoče določiti"**: pass `--mirror yes` if the lying lamella is left of the root.
-- The scale `--px-per-mm` is a parameter (default 60, approximate). Set it from a known length in the frame.
+- **No root**: the lamella never stands in the masks and there are no clicks. It offers the click
+  tool for `root` (where the strip is attached, on the floor) and two `floor` points.
+- **Mirroring not detected**: it asks whether the lying lamella lies left of the root (`--mirror yes|no`).
+- **Scale**: it asks for px/mm (Enter = 60, approximate), or use `--px-per-mm`. Measure it from a known length in the frame.
+- **No `.cihx`**: it asks for the frame rate and skip factor (`--fps`, `--skip-frame`).
 
 ### `refine2.py` QC columns (`frames_fit2.csv`)
 
@@ -147,7 +184,7 @@ target root position). Or use a clicked session (above).
 Many `poor_fit` frames, or `L` (printed at the end) more than ~5 % off the same lamella in other
 sessions, mean the masks are wrong in a way `check_masks.py` missed. Look at `overlay_fit2.gif`.
 
-## Outputs (`analysis/<session>/`)
+## Outputs (`<outputs>/<session>/`)
 
 `frames_fit2.csv`, one row per frame:
 
@@ -180,10 +217,11 @@ Then it runs the pipeline and compares the results with the truth:
 - **Session A** uses the true masks. Checks: `check_masks` passes on them and fails on deliberately
   broken masks; root, mirroring, L and tip error from `calibrate` and `refine2`; `overlay` writes
   the mp4 and GIF.
-- **Session B** runs `run_sam2_ref.py` with A as the reference. This covers mirroring and the
-  reference shift. Checks: mask IoU against the truth, then the same checks as for A.
+- **Session B**: a reference bundle is made from A (`make_reference.py`), and `run_sam2_ref.py`
+  runs with it on the active range from `find_motion.py`. This covers mirroring and the reference
+  shift. Checks: mask IoU against the truth, then the same checks as for A.
 
-Outputs go to `tests/_work/`. The project's `analysis/` is not touched.
+Outputs go to `tests/_work/`; your output folder is not touched. The scripts run without questions.
 
 The shape family is the model's own (8-knot spline), so this tests the pipeline, not the model bias.
 

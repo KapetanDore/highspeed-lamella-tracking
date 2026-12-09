@@ -37,3 +37,8 @@ analysis_py/**/*.ipynb
 # Pipeline test outputs
 tests/_work/
 ci-requirements.txt
+
+# Local folder setup (scripts/configure.py)
+straightair.json
+# Default output folder
+outputs/
