@@ -1,15 +1,6 @@
-# StraightAir: sledenje sprednjemu robu lamele
+# sledenje sprednjemu robu lamele
 
-Tako orodje uporablja kdorkoli, ki dobi dostop do repozitorija.
-
-## Kaj potrebuješ
-
-- Dostop do zasebnega repozitorija `kuncgregor/StraightAir` na GitHubu.
-- Python 3.12.
-- Grafično kartico NVIDIA (Windows) ali Mac z Apple Silicon. Na samem CPU SAM 2 teče ~13 s na posnetek, kar je ~50 min za eno snap sejo.
-- Posnetke kamere Photron: ena mapa na sejo, v njej TIFF posnetki (ime se konča s 6-mestno številko) in datoteka `.cihx`.
-
-## 1. Namestitev (enkrat)
+## 1. Inštalacija
 
 ```bash
 git clone https://github.com/kuncgregor/StraightAir.git
@@ -19,7 +10,7 @@ source .venv/bin/activate              # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-Na Windows najprej namestiš torch s podporo CUDA, nato `$env:SAM2_BUILD_CUDA = "0"` in šele potem `requirements.txt` (navodila so v datoteki).
+Na Windows najprej namestiš torch s podporo CUDA, nato `$env:SAM2_BUILD_CUDA = "0"` in šele potem `requirements.txt`
 
 Uteži modela (~150 MB) v mapo `models/`:
 
@@ -28,7 +19,7 @@ mkdir models
 curl -L -o models/sam2.1_hiera_tiny.pt https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt
 ```
 
-## 2. Izbira map (enkrat)
+## 2. Konfiguracija
 
 ```bash
 python scripts/configure.py
@@ -36,25 +27,25 @@ python scripts/configure.py
 
 Vpraša za:
 
-- **mapo s podatki:** preveri jo in izpiše najdene seje;
-- **mapo za izhode:** Enter = `outputs/` v klonu;
-- **predpono imen map:** neobvezno.
+- **mapo s podatki**;
+- **mapo za outpute:** Enter = `outputs/`
+- **predpono imen map:** ni nujno.
 
 Odgovore shrani v `straightair.json`. `python scripts/configure.py --status` pozneje pokaže, kaj je za katero sejo narejeno, in seznam referenc.
 
 ## 3. Vsaka seja (`S=ime_seje`)
 
-| # | Ukaz | Kaj naredi | Kaj vpraša |
-| --- | --- | --- | --- |
-| 1 | `python scripts/export_frames.py $S` | TIFF v JPEG | |
-| 2 | `python scripts/find_motion.py $S` | aktivni del seje | |
-| 3 | `python scripts/run_sam2_ref.py $S` | maske roba in ploskve brez klikov | referenca, aktivni del, prepis |
-| 4 | `python scripts/check_masks.py $S` | preveri maske | ob napaki vodi skozi popravek |
-| 5 | `python scripts/calibrate.py $S` | čas, koren, tla, merilo, zrcaljenje | merilo px/mm |
-| 6 | `python scripts/refine2.py $S` | model traku: konica, koti, ukrivljenost, stik s tlemi, QC | |
-| 7 | `python scripts/overlay.py $S --tag fit2` | video in gif za pregled | ali odpre gif |
+| #   | Ukaz                                      | output                                                    | User input                     |
+| --- | ----------------------------------------- | --------------------------------------------------------- | ------------------------------ |
+| 1   | `python scripts/export_frames.py $S`      | TIFF v JPEG                                               |                                |
+| 2   | `python scripts/find_motion.py $S`        | aktivni del seje                                          |                                |
+| 3   | `python scripts/run_sam2_ref.py $S`       | maske roba in ploskve brez user inputov oznak na sliki    | referenca, aktivni del, prepis |
+| 4   | `python scripts/check_masks.py $S`        | preveri maske                                             | ob napaki vodi skozi popravek  |
+| 5   | `python scripts/calibrate.py $S`          | čas, koren, tla, merilo, zrcaljenje                       | merilo px/mm                   |
+| 6   | `python scripts/refine2.py $S`            | model traku: konica, koti, ukrivljenost, stik s tlemi, QC |                                |
+| 7   | `python scripts/overlay.py $S --tag fit2` | video in gif za pregled                                   |                                |
 
-Odgovori so `y` ali `n`, Enter vzame privzeti odgovor. Vsak korak na koncu izpiše ukaz za naslednjega.
+Odgovori so `y` ali `n`
 
 **Rezultat:** `outputs/<seja>/frames_fit2.csv`, ena vrstica na posnetek:
 
@@ -76,20 +67,24 @@ Celotne središčnice (50 točk na posnetek) so v `centerlines_fit2.npz`.
 3. ali odpre orodje za klike: klikneš `edge` (rob) in `face` (ploskev) na 2 do 3 posnetkih in zapreš okno;
 4. ali požene SAM 2 iz klikov; nato maske samo preveri znova.
 
-## 5. Nova postavitev (enkrat na postavitev)
+## 5. Nova referenca (kalibracija) (enkrat na sejo meritev)
 
-Pomeni drugo lamelo, svetlobo ali povečavo, za katero priložena referenca CCW_snap1 ne da dobrih mask.
+Ce imas drugacno lamelo ki zgleda drugace, svetlobo ali povečavo, za katero priložena referenca CCW_snap1 ne da dobrih mask. (najprej preveri z referenco ce dela ce ne pa to uporabis)
 
-1. Eno sejo obdelaš s kliki: koraki 1 in 2, nato `click_prompts.py` in `run_sam2.py` namesto koraka 3, nato koraki 4 do 7.
-2. Iz nje narediš referenco:
+`*` = samo enkrat, ko delaš novo referenco. Ostali koraki so isti kot pri vsaki seji.
+
+1. Eno sejo obdelaš s kliki in iz nje narediš referenco:
 
    ```bash
-   python scripts/make_reference.py <seja> --frames <leži> <dviga> <stoji> --name <ime> --note "<opis>"
+   python scripts/export_frames.py $S
+   python scripts/find_motion.py $S
+   python scripts/click_prompts.py $S       # *  klikneš edge in face na 2 do 3 posnetkih
+   python scripts/run_sam2.py $S            # *  namesto run_sam2_ref.py
+   python scripts/check_masks.py $S
+   python scripts/calibrate.py $S
+   python scripts/refine2.py $S
+   python scripts/overlay.py $S --tag fit2
+   python scripts/make_reference.py $S --frames <leži> <dviga> <stoji> --name <ime> --note "<opis>"   # *
    ```
 
-3. Vse ostale seje te postavitve gredo brez klikov. Pri koraku 3 izbereš to referenco s seznama.
-
-## Stanje preverjanja
-
-- Celotna veriga je preizkušena na Macu (umetne seje in prave seje).
-- Na Windows je preizkušena (21/21 preverb, 9. 12. 2026), razen `click_prompts.py` in `review.py` (okna napari), ki ju samodejni test ne more odpreti.
+2. Vse ostale seje te postavitve gredo brez klikov (koraki 1 do 7 iz tabele). Pri koraku 3 izbereš to referenco s seznama.
