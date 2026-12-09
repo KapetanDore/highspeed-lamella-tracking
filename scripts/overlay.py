@@ -195,8 +195,8 @@ def main():
             draw_reconstruction(ax_shape, lines_mm, index, times_ms, limits, calibration["mirror_x"])
             draw_angles(ax_angle, times_ms, table["theta_tip_deg"], index, angle_label)
             fig.suptitle(
-                f"{session}   posnetek {frame}   t = {times_ms[index]:.2f} ms   "
-                f"(upočasnjeno ~{slow_motion:.0f}×, merilo ≈ {calibration['px_per_mm']:.0f} px/mm)",
+                f"{session}   frame {frame}   t = {times_ms[index]:.2f} ms   "
+                f"(slowed down ~{slow_motion:.0f}×, scale ≈ {calibration['px_per_mm']:.0f} px/mm)",
                 fontsize=11,
             )
             fig.tight_layout()

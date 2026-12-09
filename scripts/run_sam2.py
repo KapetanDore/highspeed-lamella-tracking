@@ -20,12 +20,16 @@ from common import (  # pred torch
     torch_device,
 )
 
+import warnings
+
 import numpy as np
 import sam2.sam2_video_predictor as sam2_video
 import torch
 from PIL import Image
 from sam2.build_sam import build_sam2_video_predictor
 
+# SAM 2 brez prevedene razširitve _C izpusti le zapolnjevanje lukenj v maskah; opozorilo je neškodljivo.
+warnings.filterwarnings("ignore", message="cannot import name '_C'")
 WEIGHTS_URL = "https://dl.fbaipublicfiles.com/segment_anything_2/092824/"
 MODEL_FILES = {  # ime -> (konfiguracija v paketu sam2, checkpoint)
     "tiny": ("configs/sam2.1/sam2.1_hiera_t.yaml", MODELS / "sam2.1_hiera_tiny.pt"),

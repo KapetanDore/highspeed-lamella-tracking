@@ -200,7 +200,7 @@ def main():
     mirror = decide_mirror(args.mirror, session, reference)
     images, labels, ref_root = prepare_references(reference, mirror)
     print(f"{session}: frames {first}-{last}; reference {reference['name']} ({reference['source_session']}) frames "
-          f"{list(reference['frames'])}, mirrored: {mirror}")
+          f"{[int(frame) for frame in reference['frames']]}, mirrored: {mirror}")
 
     predictor = load_model(args.model)
 

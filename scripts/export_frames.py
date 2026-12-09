@@ -18,6 +18,7 @@ def main(session: str):
         file_name = f"{index:05d}.jpg"  # 5 mest z vodilnimi ničlami
         iio.imwrite(jpg_dir / file_name, frame, quality=95)
     print(f"{len(frames)} frames -> {jpg_dir}")
+    print(f"Next: python scripts/find_motion.py {session}")
 
 
 if __name__ == "__main__":

@@ -126,15 +126,22 @@ def root_from_standing_masks(masks):
     return root_xy
 
 
+def is_lying(mask):
+    # True, ko maska leži: širina > 2 x višina (nagnjene ob prenihaju na drugo stran ne štejejo).
+    rows = np.nonzero(mask.any(axis=1))[0]
+    cols = np.nonzero(mask.any(axis=0))[0]
+    height = rows.max() - rows.min() + 1
+    width = cols.max() - cols.min() + 1
+    return width > 2 * height
+
+
 def mirror_from_masks(masks, root_xy):
     # Ugotovi, na kateri strani korena leži ležeča lamela.
     # Vrne (leži levo, delež posnetkov, ki se strinjajo, število ležečih) ali (None, 0, 0).
-    from refine2 import is_near_vertical
-
     left_count = 0
     lying_count = 0
     for mask in masks:
-        if mask is None or not mask.any() or is_near_vertical(mask):
+        if mask is None or not mask.any() or not is_lying(mask):
             continue
         cols = np.nonzero(mask)[1]
         lying_count += 1

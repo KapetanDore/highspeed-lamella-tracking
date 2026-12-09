@@ -84,6 +84,7 @@ def main(session: str, min_fraction: float = DEFAULT_MIN_FRACTION, margin: int =
         print(f"{session}: active frames {first}-{last} of {len(motion)}")
         if first == 0:
             print("  moving from the first frame (sweep): run SAM 2 on the whole session")
+    print(f"Next: python scripts/run_sam2_ref.py {session}")
     (analysis_dir(session) / "motion.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
 
 

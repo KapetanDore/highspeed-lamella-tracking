@@ -618,6 +618,13 @@ def main():
     print(f"QC: {flagged} frames flagged (qc_ok = 0); root part estimated on "
           f"{int(np.sum(root_bend > ROOT_BEND_QC_DEG))} frames")
     print(f"-> {out_dir / f'centerlines_{args.tag}.npz'}, {csv_path} ({time.time() - started:.0f} s)")
+    poor_frames = []
+    for index in range(frame_count):
+        if free_rms[index] > QC_RMS_PX or np.isnan(fit["rms"][index]):
+            poor_frames.append(int(frame_numbers[index]))
+    if len(poor_frames) > 0:
+        print(f"  qc_ok = 0 on frames {poor_frames} (poor_fit: sides more than {QC_RMS_PX} px from the "
+              f"mask edge, or no_mask); see qc_note in frames_{args.tag}.csv")
     if flagged > 0.05 * frame_count:
         print(f"WARNING: more than 5 % of frames do not fit. Check the masks: "
               f"python scripts/check_masks.py {session} and the overlay GIF.")
