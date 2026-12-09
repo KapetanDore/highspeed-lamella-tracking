@@ -1,34 +1,6 @@
-"""Model traku v2: koren ob tleh, vpeta tangenta, glajenje v času znotraj prileganja -> centerlines_fit2.npz.
-
-Uporaba:
-    .venv/bin/python scripts/refine2.py CCW_snap1 [--knots 8] [--smoothness 8]
-        [--temporal-weight 0] [--time-window 5] [--free-root-tangent] [--root calibration]
-        [--ignore-root 0.0] [--root-outside-weight 1.0] [--cover-weight 1.0] [--tag fit2]
-
-Potrebuje analysis/<seja>/sam2_labels.npz in calibration.json. Ničesar od v1 ne prepiše:
-izhodi so analysis/<seja>/centerlines_<tag>.npz, frames_<tag>.csv in calibration_<tag>.json.
-
-Razlike glede na refine.py (v1), vsako je mogoče izklopiti z argumentom:
-1. Koren je na dnu stoječe lamele: x = sredina traku 10 do 30 px nad dnom maske,
-   y = dno maske, oboje mediana čez skoraj pokončne posnetke (lamela je spodaj pritrjena na tla).
-   `--root calibration` vrne koren iz calibration.json kot v v1.
-2. Tangenta v korenu je vpeta pravokotno na tla (`--free-root-tangent` jo sprosti).
-3. Ob korenu se primerja cela dolžina (`--ignore-root`, v1 je imel 0,18). Kjer je bok modela
-   zunaj maske v korenskem delu (temna notranja stran upogiba manjka v maski), ostanek
-   pomnožimo z `--root-outside-weight`.
-4. Glajenje v času znotraj prileganja: kazen za razliko phi od sosednjega posnetka,
-   prileganje naprej in nazaj v času, rezultat je povprečje obeh (brez zamika).
-   `--time-window` doda še Savitzky-Golay po tem (v1: 5).
-5. Izhodi iz modela analitično: theta(s), kappa(s) = dtheta/ds, kot konice theta(L),
-   negotovost konice iz Jacobijeve matrike, konec stika s tlemi.
-6. Ostanek pokritosti: točke obrisa maske morajo biti blizu obrisa modela (`--cover-weight`).
-   Brez njega se model z vpetim korenom ujame v zanko znotraj maske.
-7. L in h v prvem prehodu samo iz skoraj pokončnih posnetkov (trak čist, brez skritega upogiba),
-   z mejami, da se prileganje ne zruši v kratek trak.
-
-Preizkus 9. 12. na CCW_snap1: število vozlišč (8, 12, 16) in gladkost (2 do 16) skoraj ne vplivata;
-glajenje v času znotraj prileganja ni boljše od Savitzky-Golay 5, zato je privzeto izklopljeno.
-"""
+# Model traku v2: dolžina L, debelina 2h, vpet na tleh pravokotno, phi(s) zlepek skozi 8 vozlišč.
+# -> centerlines_fit2.npz, frames_fit2.csv (konica, koti, kappa, stik s tlemi, QC), calibration_fit2.json.
+# Uporaba: python scripts/refine2.py SEJA [--knots 8] [--smoothness 8] [--time-window 5] [--tag fit2]
 
 import argparse
 import csv

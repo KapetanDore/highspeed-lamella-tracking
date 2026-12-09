@@ -1,13 +1,5 @@
-"""Izbira map (podatki, izhodi) in pregled stanja sej -> straightair.json.
-
-Uporaba:
-    .venv/bin/python scripts/configure.py          # vpraša za mape, nato izpiše stanje sej
-    .venv/bin/python scripts/configure.py --status # samo stanje sej
-
-Mapa s podatki vsebuje eno podmapo na sejo (posnetki *NNNNNN.tif in .cihx). Izhodi gredo privzeto
-v <projekt>/outputs. Nastavitve so v straightair.json (lokalno, ni v gitu).
-Stanje: kateri koraki so za vsako sejo že narejeni (po izhodnih datotekah).
-"""
+# Izbira map (podatki, izhodi, predpona) -> straightair.json, nato tabela stanja sej.
+# Uporaba: python scripts/configure.py [--status]
 
 import argparse
 import json

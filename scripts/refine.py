@@ -1,25 +1,5 @@
-"""Prileganje modela lamele maski SAM 2 -> centerlines_fit.npz in frames_fit.csv.
-
-Uporaba:
-    .venv/bin/python scripts/refine.py CCW_snap1 [--points 50] [--knots 8] [--time-window 5]
-
-Potrebuje analysis/<seja>/sam2_labels.npz in calibration.json.
-Koren po dogovoru v1 (pol debeline nad tlemi): `calibrate.py --v1-root`.
-
-Model: sprednji rob je trak konstantne dolžine L in debeline 2h, vpet v koren.
-Obliko opiše kot smeri phi(s) v K vozliščih vzdolž loka (gladek zlepek med njimi).
-Za vsak posnetek iščemo phi tako, da:
-- oba boka traku (središčnica ± h v smeri normale) ležita na robu maske,
-- konica (sredina končne ploskve) leži na robu maske,
-- se phi med sosednjimi vozlišči ne spreminja preveč (gladkost),
-- je konica ravna: prosti konec nima upogibnega momenta, zato je ukrivljenost tam ~0.
-Robustna cenilka (soft_l1) zmanjša vpliv napak maske (drobir pri korenu, kapica na vrhu).
-Prvih IGNORE_ROOT_FRACTION dolžine ne primerjamo z masko, ker je tam drobir.
-
-Dva prehoda: najprej sta L in h prosta na vsakem posnetku, njuni medijani postaneta
-konstanti; v drugem prehodu se prilega samo phi. Nato phi v vozliščih zgladimo v času
-(Savitzky-Golay, centrirano, brez zamika).
-"""
+# Model traku v1 (koren pol debeline nad tlemi) -> centerlines_fit.npz, frames_fit.csv.
+# Uporaba: python scripts/refine.py SEJA [--knots 8] [--time-window 5]   (koren v1: calibrate.py --v1-root)
 
 import argparse
 import csv
@@ -164,7 +144,7 @@ def smooth_in_time(all_angles, window):
 
 def main():
     # Prilega model vsem posnetkom seje in zapiše centerlines_fit.npz ter frames_fit.csv.
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Strip model v1 -> centerlines_fit.npz, frames_fit.csv")
     parser.add_argument("session")
     parser.add_argument("--points", type=int, default=50)
     parser.add_argument("--knots", type=int, default=8)

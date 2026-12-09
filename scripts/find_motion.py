@@ -1,13 +1,5 @@
-"""Poišče razpon posnetkov, v katerem se lamela giblje, iz razlik med zaporednimi posnetki.
-
-Posnetki so povprečeni v blokih 4x4, da se zmanjša šum kamere. Gibanje na posnetek = delež
-blokov, katerih sprememba glede na prejšnji posnetek presega 6 x robustno raven šuma (iz
-mediane vseh razlik). Posnetek je aktiven, ko ta delež preseže `min_fraction`.
-Razpon sega od prvega do zadnjega aktivnega posnetka, razširjen za `margin` posnetkov.
-Shrani analysis/<seja>/checks/motion.png.
-
-Uporaba: .venv/bin/python scripts/find_motion.py CCW_snap1 [min_fraction margin]
-"""
+# Aktivni del seje iz razlik zaporednih posnetkov -> motion.json, checks/motion.png.
+# Uporaba: python scripts/find_motion.py SEJA [min_fraction margin]
 
 import json
 import sys

@@ -1,21 +1,5 @@
-"""Središčnica sprednjega roba iz maske SAM 2 -> centerlines.npz in frames.csv.
-
-Uporaba:
-    .venv/bin/python scripts/centerline.py CCW_snap1 [--points 50]
-
-Potrebuje analysis/<seja>/sam2_labels.npz in calibration.json (scripts/calibrate.py).
-Koren po dogovoru v1 (pol debeline nad tlemi): `calibrate.py --v1-root`.
-
-Postopek za vsak posnetek:
-1. Maska roba (oznaka 1), samo največji povezani kos, luknje zapolnjene.
-2. Geodetska razdalja od korena znotraj maske (pot, ki ne zapusti maske).
-3. Piksle razdelimo v pasove enake geodetske razdalje; težišče vsakega pasu je točka
-   na sredini roba. Pasove na koncu, ki imajo premalo pikslov (vogali), izpustimo.
-4. Gladek zlepek skozi koren in težišča, podaljšan do roba maske na konici,
-   nato N točk na enakih razmikih po dolžini loka.
-
-Koordinate v mm: izhodišče v korenu, y gor, x vzdolž ležeče lamele (CCW zrcaljeno).
-"""
+# Središčnica v1 iz maske SAM 2 (pasovi geodetske razdalje od korena) -> centerlines.npz, frames.csv.
+# Uporaba: python scripts/centerline.py SEJA [--points 50]   (koren v1: calibrate.py --v1-root)
 
 import argparse
 import csv
@@ -192,7 +176,7 @@ def tip_angle(points_mm):
 
 def main():
     # Izračuna središčnice za vse posnetke maske SAM 2 in zapiše npz in csv.
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Centerline v1 from the SAM 2 mask -> centerlines.npz, frames.csv")
     parser.add_argument("session")
     parser.add_argument("--points", type=int, default=50)
     args = parser.parse_args()

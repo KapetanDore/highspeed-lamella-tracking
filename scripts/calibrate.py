@@ -1,27 +1,6 @@
-"""Kalibracija seje: čas, koren, tla, merilo in zrcaljenje -> analysis/<seja>/calibration.json.
-
-Uporaba:
-    .venv/bin/python scripts/calibrate.py CCW_snap1 [--px-per-mm 60] [--mirror auto] [--v1-root]
-        [--fps 9000 --skip-frame 1]
-
-Brez --px-per-mm vpraša za merilo (Enter = 60, približno). Brez .cihx vpraša za hitrost kamere.
-Brez korena (lamela nikjer ne stoji, ni klikov) ponudi click_prompts.py za klike `root` in `floor`.
-
-Čas je iz metapodatkov kamere (.cihx). Tla so iz klikov `floor` v prompts.json, sicer vodoravna.
-
-Koren je točka, kjer je lamela pritrjena na tla (dogovor `root_convention` = "floor_contact",
-enako kot v refine2.py). Vrstni red virov:
-1. dno stoječe lamele v maskah SAM 2 (sredina traku 10 do 30 px nad dnom maske, dno maske),
-2. kliki `root`: x = mediana klikov, y = tla pod tem x (če ni klikov `floor`, mediana klikov),
-3. CoTracker: točka, ki se najmanj premika (groba ocena).
-Vir je zapisan v `root_source` in `floor_source`, da se vidi, kaj je ocena.
-
-Zrcaljenje x (`--mirror auto|yes|no`): koordinate so obrnjene tako, da ležeča lamela kaže v +x.
-auto = iz mask (na kateri strani korena leži ležeča lamela), sicer iz imena seje (CCW = zrcaljeno).
-
-`--v1-root` vrne stari dogovor iz v1 (centerline.py, refine.py, 8. 12.): koren pol debeline
-traku nad tlemi (`root_convention` = "midline_above_floor"), x iz klikov `root`.
-"""
+# Kalibracija seje: čas (.cihx), koren, tla, merilo px/mm, zrcaljenje -> calibration.json.
+# Uporaba: python scripts/calibrate.py SEJA [--px-per-mm 60] [--mirror auto|yes|no] [--v1-root]
+# Koren: dno stoječe lamele v maskah, sicer kliki `root` na tleh, sicer CoTracker. Kar manjka, vpraša.
 
 import argparse
 import json

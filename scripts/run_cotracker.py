@@ -1,17 +1,5 @@
-"""Sledenje točk `track` vzdolž sprednjega roba s CoTracker3 (online).
-
-Model online hkrati drži le okno 16 posnetkov, zato poraba pomnilnika ni odvisna od dolžine
-videa (model offline naloži cel video in je porabil ~20 GB).
-
-Točke `track` so lahko na več posnetkih. Skupina na vsakem posnetku mora imeti enako
-število točk, urejenih od korena do konice. Vsaka skupina se sledi naprej in nazaj
-(nazaj = model online na obrnjenih posnetkih); vsak izhodni posnetek vzame skupino,
-katere posnetek s kliki je najbližji.
-Izhod: analysis/<seja>/cotracker.npz s `tracks` (T, N, 2) kot (x, y) px,
-`visible` (T, N) bool, `group_frames`, `source_group` (T,) in `first_frame`.
-
-Uporaba: .venv/bin/python scripts/run_cotracker.py CCW_snap1 [first_frame last_frame]
-"""
+# Sledenje točk `track` s CoTracker3 online -> cotracker.npz (za v2 ni potrebno).
+# Uporaba: python scripts/run_cotracker.py SEJA [first last]
 
 import sys
 import time

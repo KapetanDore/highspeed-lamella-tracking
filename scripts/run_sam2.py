@@ -1,17 +1,5 @@
-"""Video segmentacija SAM 2.1: sprednji rob (oznaka 1) in ploskev (oznaka 2).
-
-Kliki enega objekta na posnetku se drugemu objektu podajo kot negativni kliki.
-Širjenje teče naprej in nazaj od posnetkov s kliki.
-Posnetki se na 1024x1024 povečajo sproti, enega po enega (LazyFrames), namesto da bi
-SAM 2 po privzetem naložil celo sejo vnaprej (~5 GB).
-`--pause` po vsakem posnetku počaka, da ima GPU premore za druge aplikacije (terminal
-Ghostty riše na istem GPU in sicer zamuja).
-Izhod: analysis/<seja>/<out> (privzeto sam2_labels.npz) z `labels` (T, H, W) uint8.
-
-Uporaba: .venv/bin/python scripts/run_sam2.py CCW_snap1 [first last] [--model tiny|small]
-       [--pause 0.3] [--out sam2_labels.npz] [--overwrite]
-Brez razpona vpraša za aktivni del iz motion.json (find_motion.py). Brez klikov ponudi click_prompts.py.
-"""
+# Maske SAM 2 iz klikov (1 rob, 2 ploskev) -> sam2_labels.npz.
+# Uporaba: python scripts/run_sam2.py SEJA [first last] [--model tiny|small] [--pause 0.3] [--overwrite]
 
 import argparse
 import json

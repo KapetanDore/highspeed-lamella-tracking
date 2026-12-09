@@ -1,25 +1,6 @@
-"""Preverba mask SAM 2 pred nadaljnjo analizo -> analysis/<seja>/mask_qc.csv in checks/mask_qc.png.
-
-Uporaba:
-    .venv/bin/python scripts/check_masks.py CCW_sweep1 [--file sam2_labels.npz] [--area-tolerance 0.3]
-        [--max-area-jump 0.07] [--min-iou 0.7] [--max-root-distance 30] [--max-flagged 0.02]
-
-Za vsak posnetek preveri masko roba (oznaka 1):
-- empty: maske ni,
-- area: površina odstopa od mediane seje za več kot --area-tolerance (0,3 = ±30 %),
-- jump: površina odstopa od mediane 9 sosednjih posnetkov za več kot --max-area-jump
-  (kapica ali izpad na konici; dobre maske 9. 12. največ 5,4 %, stare maske v1 s kapico do 8 %),
-- pieces: največji povezani kos ima manj kot 97 % površine (drobir, odtrgan kos),
-- root: maska je od korena (dno stoječe lamele) oddaljena več kot --max-root-distance px,
-- iou: ujemanje s prejšnjim posnetkom (presek / unija) je pod --min-iou.
-
-Izhodna koda: 0 = maske v redu, 2 = sumljivih posnetkov je več kot --max-flagged (delež).
-Povzetek zapiše v mask_qc.json. Ob težavi vodi skozi popravek z vprašanji y/n: slika sumljivih
-posnetkov, pregled v napari (review.py), kliki (click_prompts.py), SAM 2 iz klikov (run_sam2.py).
-Preizkus 9. 12.: CCW_snap1 (kliki), CCW_sweep1, CCW_sweep3, CW_sweep2 (reference) brez zastavic.
-Meja za koren je 30 px: pri ležeči lameli temni notranji del upogiba ob korenu manjka v maski,
-zato je maska lahko ~18 px od korena (CCW_snap1), čeprav je pravilna.
-"""
+# Preverba mask SAM 2 po posnetkih -> mask_qc.csv, mask_qc.json, checks/mask_qc.png.
+# Uporaba: python scripts/check_masks.py SEJA [--file sam2_labels.npz] [--max-flagged 0.02]
+# Zastavice: empty, area, jump, pieces, root, iou. Izhod 0 = v redu, 2 = ne (vodi skozi popravek, y/n).
 
 import argparse
 import csv

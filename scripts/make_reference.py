@@ -1,25 +1,6 @@
-"""Paket referenc za run_sam2_ref.py: nekaj posnetkov preverjene seje z maskami -> references/<ime>.npz.
-
-Uporaba:
-    .venv/bin/python scripts/make_reference.py CCW_snap1 [--frames 130 195 338] [--name CCW_snap1]
-        [--note "opis"] [--out pot.npz]
-    .venv/bin/python scripts/make_reference.py --list      # vse reference v references/
-
-Referenc je lahko več (različne lamele, svetloba, postavitev); run_sam2_ref.py brez --ref ponudi
-seznam in vpraša, katero uporabiti. Brez --note vpraša za kratek opis.
-
-Paket vsebuje vse, kar run_sam2_ref.py potrebuje od referenčne seje, zato seje same ne rabi:
-- images (R, H, W) uint8: izvoženi posnetki (jpg/) izbranih posnetkov,
-- labels (R, H, W) uint8: njihove maske SAM 2 (0 ozadje, 1 rob, 2 ploskev),
-- root_xy (x, y) px: koren na dnu stoječe lamele, iz vseh mask seje,
-- lies_left: ležeča lamela je levo od korena (kot CCW),
-- prompts: kliki prompts.json, iz katerih so maske nastale (za sledljivost),
-- frames, source_session, created, note (kratek opis: lamela, svetloba, postavitev).
-Zraven zapiše references/<ime>.png za pregled.
-
-Posnetki naj pokrijejo faze: ležeča, dvigajoča se in stoječa lamela. Maske naj bodo preverjene
-(check_masks.py V REDU, overlay_fit2.gif pregledan).
-"""
+# Paket referenc za run_sam2_ref.py (3 posnetki z maskami, koren, kliki, opis) -> references/<ime>.npz, .png.
+# Uporaba: python scripts/make_reference.py SEJA --frames LEŽI DVIGA STOJI [--name IME] [--note OPIS]
+#          python scripts/make_reference.py --list
 
 import argparse
 import datetime

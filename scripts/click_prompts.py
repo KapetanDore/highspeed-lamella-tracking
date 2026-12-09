@@ -1,21 +1,6 @@
-"""Klikanje točk v napari; ob zaprtju okna se shranijo v analysis/<seja>/prompts.json.
-
-Plasti (točke v napari so (t, y, x)):
-  edge  - kliki na sprednji rob, na poljubnih posnetkih (objekt 1 za SAM 2)
-  face  - kliki na zamegljeno ploskev, na poljubnih posnetkih (objekt 2 za SAM 2)
-  track - točke vzdolž sprednjega roba (poizvedbe za CoTracker); lahko so na več posnetkih,
-          na vsakem z enakim številom točk in v isti smeri (koren->konica ali
-          konica->koren)
-  bg    - kliki na drobir ali ozadje, ki ga SAM 2 ne sme dati ne robu ne ploskvi (negativni)
-  root  - en klik: koren lamele (vpetje), na sredini debeline roba, za calibrate.py
-  floor - dva klika na črto tal, levo in desno, za calibrate.py (naklon tal)
-
-Napis na sliki pokaže, koliko točk track ima trenutni posnetek in koliko jih še manjka;
-vsaka točka track ima oznako s svojim zaporedjem na svojem posnetku.
-Zahtevano število je `n_points`, sicer največje število na katerem koli posnetku.
-
-Uporaba: .venv/bin/python scripts/click_prompts.py CCW_snap1 [n_points]
-"""
+# Klikanje točk v napari -> prompts.json (shrani ob zaprtju okna).
+# Uporaba: python scripts/click_prompts.py SEJA [n_points]
+# Plasti: edge, face (SAM 2), bg (negativni kliki), root, floor (calibrate.py), track (CoTracker).
 
 import json
 import sys

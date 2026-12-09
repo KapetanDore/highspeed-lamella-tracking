@@ -1,7 +1,5 @@
-"""Izvozi sejo kot 8-bitne JPEG posnetke z raztegnjenim kontrastom (vhodni format za SAM 2).
-
-Uporaba: .venv/bin/python scripts/export_frames.py CCW_snap1
-"""
+# Izvoz seje v 8-bitne JPEG (en razteg kontrasta za celo sejo) -> jpg/.
+# Uporaba: python scripts/export_frames.py SEJA
 
 import sys
 

@@ -1,7 +1,5 @@
-"""Pregled mask SAM 2 in točk CoTracker v napari, s premikanjem po času.
-
-Uporaba: .venv/bin/python scripts/review.py CCW_snap1 [datoteka sam2, privzeto sam2_labels.npz]
-"""
+# Pregled mask SAM 2 (in točk CoTracker) v napari.
+# Uporaba: python scripts/review.py SEJA [sam2_labels.npz]
 
 import sys
 

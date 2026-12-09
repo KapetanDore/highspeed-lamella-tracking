@@ -1,27 +1,6 @@
-"""SAM 2 brez klikov: maske iz referenčne seje kot spomin -> analysis/<seja>/sam2_labels.npz.
-
-Uporaba:
-    .venv/bin/python scripts/run_sam2_ref.py CCW_sweep1 [first last] [--ref references/CCW_snap1.npz]
-        [--ref-frames 130 195 338] [--shift DX DY] [--model tiny] [--pause 0.3]
-        [--out sam2_labels.npz] [--overwrite] [--mirror auto|yes|no]
-
---ref je paket iz make_reference.py ali ime obdelane seje (potem --ref-frames izbere posnetke).
-Brez --ref ponudi seznam paketov v references/ in vpraša, katerega uporabiti (neinteraktivno:
-references/CCW_snap1.npz). Brez razpona vpraša za aktivni del iz motion.json.
-
-Zamisel: pred posnetke ciljne seje postavimo nekaj posnetkov referenčne seje (ležeča, nagnjena,
-stoječa lamela) skupaj z njihovimi preverjenimi maskami SAM 2. SAM 2 jih dobi z add_new_mask
-kot pogojne posnetke in jih ves čas širjenja upošteva kot vzorec, zato ciljna seja ne potrebuje klikov.
-
-Seje CW so zrcalne CCW: lamela leži na drugi strani korena. Takrat referenčne posnetke in maske
-zrcalimo. Premik referenc (izrez kamere se med sejami razlikuje) se oceni samodejno: kratek
-predhodni prehod na nekaj stoječih posnetkih ciljne seje da masko, iz nje koren na dnu stoječe
-lamele, in referenca se premakne tako, da se korena ujemata. `--shift DX DY` ga nastavi ročno.
-
-Preizkus 9. 12. (ročni premik): CCW_sweep1, CCW_sweep3, CW_sweep2 brez klikov, maske čiste,
-IoU sosednjih posnetkov >= 0,92, ~7 min na sejo, največ 3,4 GB.
-Obstoječ izhod prepiše šele po potrditvi (y) ali z `--overwrite`.
-"""
+# Maske SAM 2 brez klikov: reference (posnetki in maske) kot spomin, zrcaljene in premaknjene na koren.
+# Uporaba: python scripts/run_sam2_ref.py SEJA [first last] [--ref references/IME.npz] [--shift DX DY]
+# Brez --ref vpraša za referenco, brez razpona za aktivni del (motion.json).
 
 import argparse
 import json

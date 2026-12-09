@@ -1,19 +1,5 @@
-"""Skupne pomožne funkcije: poti sej, branje posnetkov, kliki in omejitev pomnilnika.
-
-Ta modul uvozi PRED torch: nastavi okoljske spremenljivke za MPS.
-Računalnik ima 18 GB skupnega RAM-a (glej CLAUDE.md, HARDWARE LIMITS).
-
-Mape so v straightair.json v mapi projekta (ustvari ga scripts/configure.py, ni v gitu):
-    data_dir        mapa s surovimi sejami (ena podmapa na sejo); obvezna, uporabnik jo izbere sam
-    output_dir      mapa z izhodi (privzeto <projekt>/outputs)
-    session_prefix  predpona imen map sej, ki se odreže (privzeto brez)
-Okoljske spremenljivke imajo prednost (za teste): STRAIGHTAIR_DATA, STRAIGHTAIR_ANALYSIS,
-STRAIGHTAIR_PREFIX, STRAIGHTAIR_MEMORY_GB (meja RAM-a, privzeto 7), STRAIGHTAIR_NONINTERACTIVE=1
-(brez vprašanj v terminalu, vzame privzete odgovore).
-Seja je lahko kratko ime ('CCW_snap1'), celo ime mape ali pot do mape.
-Izhodi so v <output_dir>/<kratko ime>/.
-Vprašanja v terminalu so angleška, odgovor y (yes) ali n (no).
-"""
+# Skupne funkcije: mape (straightair.json), seje, posnetki, vprašanja y/n, omejitev pomnilnika.
+# Uvozi pred torch (nastavi MPS). Okoljske spremenljivke STRAIGHTAIR_* imajo prednost pred straightair.json.
 
 import _thread
 import json

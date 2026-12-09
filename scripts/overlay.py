@@ -1,20 +1,5 @@
-"""Video rekonstrukcije: posnetek z masko in središčnico, oblika v mm in koti v času.
-
-Uporaba:
-    .venv/bin/python scripts/overlay.py CCW_snap1 [--fit] [--fps 20] [--gif-width 960]
-
-Potrebuje sam2_labels.npz, centerlines.npz, frames.csv in calibration.json v analysis/<seja>/.
-Izhod: analysis/<seja>/overlay.mp4 in overlay.gif.
-Z --fit uporabi model iz refine.py (centerlines_fit.npz, frames_fit.csv), nariše še obris
-modela traku in zapiše overlay_fit.mp4 in overlay_fit.gif.
-Z --tag fit2 uporabi model v2 iz refine2.py (centerlines_fit2.npz, frames_fit2.csv, koren iz
-calibration_fit2.json) in zapiše overlay_fit2.mp4 in overlay_fit2.gif.
-
-Trije paneli:
-1. kamera: maska roba (rumeno), ploskev (modro), središčnica (rdeče), konica in njena pot;
-2. rekonstrukcija v mm: trenutna oblika, prejšnje oblike kot sledi, pot konice;
-3. kot konice v času, s trenutnim časom (kot tetive je samo v frames.csv).
-"""
+# Video za pregled: kamera z masko in modelom, oblika v mm, kot konice v času -> overlay*.mp4, .gif.
+# Uporaba: python scripts/overlay.py SEJA [--tag fit2 | --fit] [--fps 20] [--gif-width 960]
 
 import argparse
 import csv
