@@ -11,27 +11,31 @@ Tako orodje uporablja kdorkoli, ki dobi dostop do repozitorija.
 
 ## 1. Namestitev (enkrat)
 
-```
+```bash
 git clone https://github.com/kuncgregor/StraightAir.git
 cd StraightAir
 python -m venv .venv
 source .venv/bin/activate              # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
+
 Na Windows najprej namestiš torch s podporo CUDA, nato `$env:SAM2_BUILD_CUDA = "0"` in šele potem `requirements.txt` (navodila so v datoteki).
 
 Uteži modela (~150 MB) v mapo `models/`:
-```
+
+```bash
 mkdir models
 curl -L -o models/sam2.1_hiera_tiny.pt https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt
 ```
 
 ## 2. Izbira map (enkrat)
 
-```
+```bash
 python scripts/configure.py
 ```
+
 Vpraša za:
+
 - **mapo s podatki:** preveri jo in izpiše najdene seje;
 - **mapo za izhode:** Enter = `outputs/` v klonu;
 - **predpono imen map:** neobvezno.
@@ -41,7 +45,7 @@ Odgovore shrani v `straightair.json`. `python scripts/configure.py --status` poz
 ## 3. Vsaka seja (`S=ime_seje`)
 
 | # | Ukaz | Kaj naredi | Kaj vpraša |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | `python scripts/export_frames.py $S` | TIFF v JPEG | |
 | 2 | `python scripts/find_motion.py $S` | aktivni del seje | |
 | 3 | `python scripts/run_sam2_ref.py $S` | maske roba in ploskve brez klikov | referenca, aktivni del, prepis |
@@ -53,6 +57,7 @@ Odgovore shrani v `straightair.json`. `python scripts/configure.py --status` poz
 Odgovori so `y` ali `n`, Enter vzame privzeti odgovor. Vsak korak na koncu izpiše ukaz za naslednjega.
 
 **Rezultat:** `outputs/<seja>/frames_fit2.csv`, ena vrstica na posnetek:
+
 - čas `t_ms`;
 - konica v mm in px z negotovostjo;
 - kot tetive in kot konice;
@@ -65,6 +70,7 @@ Celotne središčnice (50 točk na posnetek) so v `centerlines_fit2.npz`.
 ## 4. Ko maske ne štimajo
 
 `check_masks.py` izpiše NOT OK in po vrsti vpraša:
+
 1. ali odpre sliko sumljivih posnetkov;
 2. ali odpre pregled v napari;
 3. ali odpre orodje za klike: klikneš `edge` (rob) in `face` (ploskev) na 2 do 3 posnetkih in zapreš okno;
@@ -76,9 +82,11 @@ Pomeni drugo lamelo, svetlobo ali povečavo, za katero priložena referenca CCW_
 
 1. Eno sejo obdelaš s kliki: koraki 1 in 2, nato `click_prompts.py` in `run_sam2.py` namesto koraka 3, nato koraki 4 do 7.
 2. Iz nje narediš referenco:
-   ```
+
+   ```bash
    python scripts/make_reference.py <seja> --frames <leži> <dviga> <stoji> --name <ime> --note "<opis>"
    ```
+
 3. Vse ostale seje te postavitve gredo brez klikov. Pri koraku 3 izbereš to referenco s seznama.
 
 ## Stanje preverjanja
