@@ -48,9 +48,10 @@ frame number (`*000123.tif`), plus the `.cihx` metadata file (frame rate, skip f
 | `STRAIGHTAIR_DATA` | project folder | folder that contains the session folders |
 | `STRAIGHTAIR_PREFIX` | `h5_w1_air_0-5Hz` | prefix stripped from folder names (`h5_w1_air_0-5HzCCW_snap1` -> `CCW_snap1`) |
 | `STRAIGHTAIR_MEMORY_GB` | `7` | RAM limit; heavy steps abort above it (`MemoryGuard`) |
+| `STRAIGHTAIR_ANALYSIS` | `<project>/analysis` | output folder |
 
 Every script takes the session as a short name, a full folder name or a path.
-Outputs always go to `<project>/analysis/<short name>/`. Raw folders are only read, never written.
+Outputs go to `<STRAIGHTAIR_ANALYSIS>/<short name>/`. Raw folders are only read, never written.
 
 Rotation direction and mirroring: in a `CCW` session the lying lamella is left of the root.
 `calibrate.py` detects the side from the masks. `run_sam2_ref.py` reads `CW`/`CCW` from the
@@ -163,6 +164,36 @@ sessions, mean the masks are wrong in a way `check_masks.py` missed. Look at `ov
 
 `centerlines_fit2.npz`: `xy_mm`, `xy_px` (T, 50, 2), `theta_rad`, `kappa_per_mm` (T, 50), `s_mm` (50),
 `t_s`, `L_mm`, `half_width_mm`, raw and smoothed knot angles, fit options.
+
+## Test
+
+```
+python tests/run_pipeline_test.py [--skip-sam2]
+```
+
+It renders two synthetic sessions with a known shape, as Photron-like TIFFs with `.cihx`
+(`tests/make_synthetic_session.py`):
+- `syn_CCW_A`: 120 frames, CCW;
+- `syn_CW_B`: 120 frames, CW, different camera crop.
+
+Then it runs the pipeline and compares the results with the truth:
+- **Session A** uses the true masks. Checks: `check_masks` passes on them and fails on deliberately
+  broken masks; root, mirroring, L and tip error from `calibrate` and `refine2`; `overlay` writes
+  the mp4 and GIF.
+- **Session B** runs `run_sam2_ref.py` with A as the reference. This covers mirroring and the
+  reference shift. Checks: mask IoU against the truth, then the same checks as for A.
+
+Outputs go to `tests/_work/`. The project's `analysis/` is not touched.
+
+The shape family is the model's own (8-knot spline), so this tests the pipeline, not the model bias.
+
+Result on macOS (M-series, MPS), 2026-12-09:
+- **A:** tip error median 0.20 px, max 2.6 px; L exact.
+- **B:** SAM 2 IoU ≥ 0.97; reference shift dx -11 px, as constructed; tip error median 0.47 px, max 2.5 px.
+- 255 s in total.
+
+GitHub Actions (`.github/workflows/pipeline-test.yml`) runs the same test on `windows-latest`
+(CPU) on every push to `main`. The CSV, JSON and GIF outputs are uploaded as an artifact.
 
 ## Resources
 

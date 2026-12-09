@@ -33,3 +33,7 @@ analysis_py/**/*.ipynb
 
 # VS Code (lokalne nastavitve)
 .vscode/
+
+# Pipeline test outputs
+tests/_work/
+ci-requirements.txt

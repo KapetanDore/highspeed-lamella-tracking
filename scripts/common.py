@@ -7,8 +7,9 @@ Okoljske spremenljivke (vse neobvezne):
     STRAIGHTAIR_DATA        mapa s surovimi sejami (privzeto mapa projekta)
     STRAIGHTAIR_PREFIX      predpona imen map sej (privzeto 'h5_w1_air_0-5Hz')
     STRAIGHTAIR_MEMORY_GB   meja RAM-a za MemoryGuard v GB (privzeto 7)
+    STRAIGHTAIR_ANALYSIS    mapa z izhodi (privzeto <projekt>/analysis; testi uporabijo svojo)
 Seja je lahko kratko ime ('CCW_snap1'), celo ime mape ali pot do mape.
-Izhodi so vedno v <projekt>/analysis/<kratko ime>/.
+Izhodi so v <STRAIGHTAIR_ANALYSIS>/<kratko ime>/.
 """
 
 import _thread
@@ -40,6 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent  # mapa projekta
 MODELS = ROOT / "models"
 DATA_DIR = Path(os.environ.get("STRAIGHTAIR_DATA", str(ROOT)))  # mapa s surovimi sejami
 SESSION_PREFIX = os.environ.get("STRAIGHTAIR_PREFIX", "h5_w1_air_0-5Hz")
+ANALYSIS_DIR = Path(os.environ.get("STRAIGHTAIR_ANALYSIS", str(ROOT / "analysis")))  # mapa z izhodi
 # Datoteke posnetkov se končajo s 6-mestno številko posnetka, npr. img_S0001000123.tif -> 000123.
 FRAME_RE = re.compile(r"(\d{6})\.tif$")
 MEMORY_LIMIT_GB = float(os.environ.get("STRAIGHTAIR_MEMORY_GB", "7.0"))
@@ -70,7 +72,7 @@ def short_name(session: str) -> str:
 
 def analysis_dir(session: str) -> Path:
     """Vrne analysis/<kratko ime>/ za sejo; mapo ustvari, če manjka."""
-    path = ROOT / "analysis" / short_name(session)
+    path = ANALYSIS_DIR / short_name(session)
     path.mkdir(parents=True, exist_ok=True)
     return path
 
