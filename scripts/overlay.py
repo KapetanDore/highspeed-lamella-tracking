@@ -7,6 +7,8 @@ Potrebuje sam2_labels.npz, centerlines.npz, frames.csv in calibration.json v ana
 Izhod: analysis/<seja>/overlay.mp4 in overlay.gif.
 Z --fit uporabi model iz refine.py (centerlines_fit.npz, frames_fit.csv), nariše še obris
 modela traku in zapiše overlay_fit.mp4 in overlay_fit.gif.
+Z --tag fit2 uporabi model v2 iz refine2.py (centerlines_fit2.npz, frames_fit2.csv, koren iz
+calibration_fit2.json) in zapiše overlay_fit2.mp4 in overlay_fit2.gif.
 
 Trije paneli:
 1. kamera: maska roba (rumeno), ploskev (modro), središčnica (rdeče), konica in njena pot;
@@ -112,10 +114,10 @@ def draw_reconstruction(ax, lines_mm, index, times_ms, limits, mirror_x):
     ax.set_title("rekonstrukcija sprednjega roba", fontsize=10)
 
 
-def draw_angles(ax, times_ms, tip_deg, index):
-    """Nariše kot konice v času ter navpično črto ob trenutnem času."""
+def draw_angles(ax, times_ms, tip_deg, index, label="kot konice (zadnjih 20 %)"):
+    """Nariše kot konice v času ter navpično črto ob trenutnem času. label: opis krivulje v legendi."""
     ax.plot(times_ms, tip_deg, color="0.8", lw=1)
-    ax.plot(times_ms[: index + 1], tip_deg[: index + 1], color="#e67e22", lw=1.6, label="kot konice (zadnjih 20 %)")
+    ax.plot(times_ms[: index + 1], tip_deg[: index + 1], color="#e67e22", lw=1.6, label=label)
     ax.axhline(90, color="0.4", lw=0.8, ls="--")
     ax.axvline(times_ms[index], color="black", lw=0.8)
     ax.set_xlabel("t [ms]")
@@ -153,24 +155,33 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("session")
     parser.add_argument("--fit", action="store_true", help="uporabi model iz refine.py")
+    parser.add_argument("--tag", default=None, help="npr. fit2: model iz refine2.py (centerlines_fit2.npz)")
     parser.add_argument("--fps", type=int, default=20)
     parser.add_argument("--gif-width", type=int, default=960)
     args = parser.parse_args()
     session = common.short_name(args.session)
     out_dir = common.analysis_dir(session)
 
-    calibration = json.loads((out_dir / "calibration.json").read_text())
     labels = np.load(out_dir / "sam2_labels.npz")["labels"]
-    # Imena vhodov in izhodov: v1 (centerline.py) ali model (refine.py).
+    # Imena vhodov in izhodov: v1 (centerline.py), model (refine.py) ali model z oznako (refine2.py).
     suffix = ""
     if args.fit:
         suffix = "_fit"
+    calibration_name = "calibration.json"
+    if args.tag is not None:
+        suffix = f"_{args.tag}"
+        args.fit = True  # model z oznako ima obris traku kot --fit
+        calibration_name = f"calibration_{args.tag}.json"  # koren modela v2
+    calibration = json.loads((out_dir / calibration_name).read_text())
     centerlines = np.load(out_dir / f"centerlines{suffix}.npz")
     half_width_px = None
     camera_title = "kamera + SAM 2 + središčnica"
     if args.fit:
         half_width_px = float(centerlines["half_width_mm"]) * calibration["px_per_mm"]
         camera_title = "kamera + SAM 2 + model traku"
+    angle_label = "kot konice (zadnjih 20 %)"
+    if args.tag is not None:
+        angle_label = "kot konice θ(L) iz modela"
     lines_px = centerlines["xy_px"]
     lines_mm = centerlines["xy_mm"]
     frame_numbers = centerlines["frame"]
@@ -202,7 +213,7 @@ def main():
                         calibration["root_xy_px"], half_width_px)
             ax_camera.set_title(camera_title, fontsize=10)
             draw_reconstruction(ax_shape, lines_mm, index, times_ms, limits, calibration["mirror_x"])
-            draw_angles(ax_angle, times_ms, table["theta_tip_deg"], index)
+            draw_angles(ax_angle, times_ms, table["theta_tip_deg"], index, angle_label)
             fig.suptitle(
                 f"{session}   posnetek {frame}   t = {times_ms[index]:.2f} ms   "
                 f"(upočasnjeno ~{slow_motion:.0f}×, merilo ≈ {calibration['px_per_mm']:.0f} px/mm)",

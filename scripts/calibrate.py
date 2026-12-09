@@ -8,6 +8,9 @@ Uporaba:
 (točka, ki se najmanj premika), tla pa so vodoravna skozi koren. Vir je zapisan v
 `root_source` in `floor_source`, da se vidi, kaj je ocena.
 
+Seja brez klikov in brez CoTrackerja (npr. maske iz run_sam2_ref.py): koren je dno stoječe
+lamele v maskah SAM 2 (kot v refine2.py), tla vodoravna.
+
 Kliki `root` označijo, kje se lamela dotakne tal (lahko jih je več, na različnih posnetkih).
 Središčnica pa teče po sredini debeline, ki je pri ležeči lameli pol debeline nad tlemi.
 Zato je koren za model: x = mediana klikov, y = tla pod tem x minus polovica debeline traku
@@ -95,6 +98,25 @@ def root_from_cotracker(session):
     return [float(root_xy[0]), float(root_xy[1])]
 
 
+def root_from_standing_masks(session):
+    """Oceni koren kot dno stoječe lamele v maskah SAM 2 (seje brez klikov).
+
+    Vrne (x, y) px ali None, če mask ni ali lamela nikjer ne stoji. Enako kot koren v refine2.py.
+    """
+    labels_path = common.analysis_dir(session) / "sam2_labels.npz"
+    if not labels_path.exists():
+        return None
+    from centerline import EDGE_LABEL, clean_mask  # uvoz tu, ker je potreben le za to oceno
+    from refine2 import find_base_root
+
+    labels = np.load(labels_path)["labels"]
+    masks = []
+    for frame_labels in labels:
+        masks.append(clean_mask(frame_labels == EDGE_LABEL))
+    root_xy, _, _ = find_base_root(masks)
+    return root_xy
+
+
 def floor_angle_from_prompts(prompts):
     """Vrne kot tal v radianih (v koordinatah slike) iz dveh klikov `floor` ali None.
 
@@ -146,7 +168,10 @@ def main():
         root_xy = root_from_cotracker(session)
         root_source = "estimated_cotracker_still_point"
     if root_xy is None:
-        raise SystemExit("Ni korena: klikni plast `root` v click_prompts.py ali poženi run_cotracker.py.")
+        root_xy = root_from_standing_masks(session)
+        root_source = "estimated_base_of_standing_strip"
+    if root_xy is None:
+        raise SystemExit("Ni korena: klikni plast `root` v click_prompts.py ali poženi run_sam2.py.")
 
     floor_angle = floor_angle_from_prompts(prompts)
     floor_source = "clicked"
