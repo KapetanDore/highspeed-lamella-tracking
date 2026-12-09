@@ -29,7 +29,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1     # če zavrne: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 # 1. torch s CUDA, PRED requirements.txt
-pip install torch==2.15.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu132
+pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cu132
 python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 
 # 2. ostalo, brez prevajanja CUDA dodatka SAM 2
@@ -42,6 +42,21 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 - Zadnji mora izpisati `2.15.0+cu132 True`. Če piše `+cpu` ali `False`, ponovi korak 1 z `--force-reinstall --no-deps`.
 - `SAM2_BUILD_CUDA=0` preskoči neobvezen CUDA dodatek SAM 2, ki bi ga sicer moral prevesti z Visual Studiom. Ta dodatek samo čisti majhne luknje v maskah, rezultati so uporabni tudi brez njega.
 - Skripte same izberejo GPU: `cuda` na Windows, `mps` na Macu, sicer `cpu`.
+
+### Brez NVIDIA kartice (samo CPU)
+
+Na Windows z grafiko Intel ali AMD (in na starejšem Macu z Intelom) vse teče na procesorju. Namestitev je enaka kot zgoraj, samo **korak 1 izpustiš**:
+
+```powershell
+git clone https://github.com/kuncgregor/highspeed-lamella-tracking.git
+cd highspeed-lamella-tracking
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+$env:SAM2_BUILD_CUDA = "0"
+pip install -r requirements.txt
+```
+
+Rezultati so enaki, samo SAM 2 je počasnejši. Izmerjeno na procesorju Apple M (model `tiny`): ~1,6 s na posnetek, ~1,5 GB pomnilnika. Na običajnem prenosniku računaj nekaj sekund na posnetek, za aktivni del seje (~200 posnetkov) torej 10 do 20 minut. Ostale skripte so lahke in hitrost grafične kartice nanje ne vpliva.
 
 ### Uteži modela
 

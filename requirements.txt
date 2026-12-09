@@ -2,8 +2,8 @@
 #
 # Windows with an NVIDIA GPU (see README): install torch and torchvision from the PyTorch CUDA
 # index FIRST, then this file (pip keeps the CUDA build, the pins below accept it):
-#   pip install torch==2.15.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu132
-# (0.29.2 has no CUDA build for Windows, so torchvision is pinned to 0.29.*.)
+#   pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cu132
+# Windows without an NVIDIA GPU: install only this file (torch from PyPI runs on the CPU).
 # SAM 2: set SAM2_BUILD_CUDA=0 before installing on Windows (skips the optional CUDA extension,
 # which only post-processes masks; results stay usable).
 
@@ -19,7 +19,7 @@ imagecodecs==2026.11.11
 psutil==7.2.2
 
 torch==2.15.0
-torchvision==0.29.*
+torchvision==0.29.2
 SAM-2 @ git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4
 
 # Click tool and mask review (napari with a Qt backend)
