@@ -72,21 +72,43 @@ Environment variables override `straightair.json` (used by the test): `STRAIGHTA
 `STRAIGHTAIR_ANALYSIS` (outputs), `STRAIGHTAIR_PREFIX`, `STRAIGHTAIR_MEMORY_GB` (RAM limit, default 7;
 heavy steps abort above it), `STRAIGHTAIR_NONINTERACTIVE=1`.
 
-## Reference: masks without clicks
+## References: masks without clicks
 
-`references/CCW_snap1.npz` holds 3 frames of a checked session with their SAM 2 masks:
-lying, lifting and standing lamella. It also holds the root and the clicks (`prompts.json`) the masks
-were made from. `run_sam2_ref.py` gives them to SAM 2 as memory, so a new session needs no clicks.
-`references/CCW_snap1.png` shows them. It works when the setup looks similar: same kind of
-lamella, light and magnification. The camera crop may differ, and so may the side the lamella
-lies on (CW and CCW are mirrored automatically).
+A reference bundle (`references/<name>.npz`) holds 3 frames of a checked session with their SAM 2
+masks: lying, lifting and standing lamella. It also holds the root, the clicks (`prompts.json`)
+the masks were made from, and a short note (lamella, light, setup). `references/<name>.png`
+shows the frames. `run_sam2_ref.py` gives the frames and masks to SAM 2 as memory, so a new
+session needs no clicks.
 
-For a different setup, make your own reference once:
+A reference works when the setup looks similar: same kind of lamella, light and magnification.
+The camera crop may differ, and so may the side the lamella lies on (CW and CCW are mirrored
+automatically). Keep one reference per setup:
+
+```
+python scripts/make_reference.py --list       # all references (also shown by configure.py --status)
+python scripts/make_reference.py <checked session> --frames <lying> <lifting> <standing> --name <name> --note "<lamella, light, setup>"
+```
+
+`references/CCW_snap1.npz` comes with the repository: the IJS setup of December 2026, made from clicks on `CCW_snap1`.
+
+Without `--ref`, `run_sam2_ref.py` lists the references and asks which one to use:
+
+```
+References (lies = side of the root where the lying lamella lies; mirrored automatically):
+  #  name             source      frames        lies   size     created     note
+  1  CCW_snap1        CCW_snap1   130 195 338   left   338x300  2026-12-09  w1 lamella in air, ...
+  2  my_setup         run3_a      12 80 160     right  400x320  2027-01-15  thicker lamella, LED ring
+Reference number [1]:
+```
+
+Without a terminal it takes `CCW_snap1`. To choose directly, use `--ref references/<name>.npz`.
+`--ref <session>` reads the frames from a processed session instead of a bundle.
+
+To make a reference for a new setup:
 1. Click one session (`click_prompts.py`).
 2. Run `run_sam2.py` on it.
 3. Check it: `check_masks.py`, and look at the overlay GIF.
-4. `python scripts/make_reference.py <session> --frames <lying> <lifting> <standing>`
-5. Use it for the other sessions: `--ref references/<session>.npz`.
+4. Run `make_reference.py` on that session.
 
 ## Pipeline
 
@@ -95,7 +117,7 @@ S=CCW_sweep1                     # PowerShell: $S = "CCW_sweep1"
 
 python scripts/export_frames.py $S            # 12-bit TIFF -> <outputs>/$S/jpg/00000.jpg ... (8-bit, one contrast stretch per session)
 python scripts/find_motion.py $S              # active frame range -> motion.json, checks/motion.png
-python scripts/run_sam2_ref.py $S             # masks without clicks (asks to use the active range)
+python scripts/run_sam2_ref.py $S             # masks without clicks (asks: reference, active range)
 python scripts/check_masks.py $S              # OK, or guides you through clicking (y/n)
 python scripts/calibrate.py $S                # time, root, floor, scale (asks), mirroring -> calibration.json
 python scripts/refine2.py $S                  # strip model fit -> centerlines_fit2.npz, frames_fit2.csv

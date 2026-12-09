@@ -13,6 +13,7 @@ import argparse
 import json
 
 import common
+from make_reference import list_references, print_references
 
 # korak -> datoteka, ki pomeni, da je korak narejen
 STEPS = [
@@ -66,6 +67,8 @@ def print_status():
             row += f"{step_text(out_dir, step_name, file_name):>10s}"
         print(row)
     print("Steps: export_frames, find_motion, run_sam2_ref (or run_sam2), check_masks, calibrate, refine2, overlay --tag fit2")
+    print("\nReferences for run_sam2_ref.py (make_reference.py):")
+    print_references(list_references())
 
 
 def main():

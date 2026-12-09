@@ -1,7 +1,12 @@
 """Paket referenc za run_sam2_ref.py: nekaj posnetkov preverjene seje z maskami -> references/<ime>.npz.
 
 Uporaba:
-    .venv/bin/python scripts/make_reference.py CCW_snap1 [--frames 130 195 338] [--out references/CCW_snap1.npz]
+    .venv/bin/python scripts/make_reference.py CCW_snap1 [--frames 130 195 338] [--name CCW_snap1]
+        [--note "opis"] [--out pot.npz]
+    .venv/bin/python scripts/make_reference.py --list      # vse reference v references/
+
+Referenc je lahko več (različne lamele, svetloba, postavitev); run_sam2_ref.py brez --ref ponudi
+seznam in vpraša, katero uporabiti. Brez --note vpraša za kratek opis.
 
 Paket vsebuje vse, kar run_sam2_ref.py potrebuje od referenčne seje, zato seje same ne rabi:
 - images (R, H, W) uint8: izvoženi posnetki (jpg/) izbranih posnetkov,
@@ -9,7 +14,7 @@ Paket vsebuje vse, kar run_sam2_ref.py potrebuje od referenčne seje, zato seje 
 - root_xy (x, y) px: koren na dnu stoječe lamele, iz vseh mask seje,
 - lies_left: ležeča lamela je levo od korena (kot CCW),
 - prompts: kliki prompts.json, iz katerih so maske nastale (za sledljivost),
-- frames, source_session, created.
+- frames, source_session, created, note (kratek opis: lamela, svetloba, postavitev).
 Zraven zapiše references/<ime>.png za pregled.
 
 Posnetki naj pokrijejo faze: ležeča, dvigajoča se in stoječa lamela. Maske naj bodo preverjene
@@ -34,6 +39,8 @@ from centerline import EDGE_LABEL, clean_mask
 from refine2 import find_base_root
 
 DEFAULT_FRAMES = [130, 195, 338]  # CCW_snap1: leži, dviga se, stoji
+REFERENCES_DIR = common.ROOT / "references"
+DEFAULT_REFERENCE = REFERENCES_DIR / "CCW_snap1.npz"  # privzeta izbira, ko jih je več
 FACE_LABEL = 2
 
 
@@ -106,6 +113,7 @@ def load_reference(ref, frames):
         bundle = np.load(path)
         lies_left = bool(bundle["lies_left"])
         return {
+            "name": path.stem,
             "images": bundle["images"],
             "labels": bundle["labels"],
             "frames": bundle["frames"],
@@ -116,7 +124,87 @@ def load_reference(ref, frames):
         }
     if frames is None:
         frames = DEFAULT_FRAMES
-    return references_from_session(ref, frames)
+    reference = references_from_session(ref, frames)
+    reference["name"] = reference["source_session"]
+    return reference
+
+
+def bundle_info(path):
+    """Vrne kratke podatke o paketu za seznam: ime, vir, posnetki, stran, velikost slike, opis, datum."""
+    bundle = np.load(path)
+    note = ""
+    if "note" in bundle.files:
+        note = str(bundle["note"])
+    created = ""
+    if "created" in bundle.files:
+        created = str(bundle["created"])
+    side = "right"
+    if bool(bundle["lies_left"]):
+        side = "left"
+    height, width = bundle["images"].shape[1:]
+    return {
+        "path": path,
+        "name": path.stem,
+        "source": str(bundle["source_session"]),
+        "frames": list(bundle["frames"]),
+        "side": side,
+        "size": f"{width}x{height}",
+        "note": note,
+        "created": created,
+    }
+
+
+def list_references():
+    """Vrne podatke o vseh paketih v references/ (urejeno po imenu)."""
+    infos = []
+    if not REFERENCES_DIR.is_dir():
+        return infos
+    for path in sorted(REFERENCES_DIR.glob("*.npz")):
+        infos.append(bundle_info(path))
+    return infos
+
+
+def print_references(infos):
+    """Izpiše oštevilčen seznam referenc."""
+    print(f"{'#':>3s}  {'name':22s} {'source':14s} {'frames':16s} {'lies':6s} {'size':8s} {'created':11s} note")
+    for number, info in enumerate(infos, start=1):
+        frames_text = " ".join(str(frame) for frame in info["frames"])
+        print(f"{number:3d}  {info['name']:22s} {info['source']:14s} {frames_text:16s} {info['side']:6s} "
+              f"{info['size']:8s} {info['created']:11s} {info['note']}")
+
+
+def choose_reference():
+    """Vrne pot do izbrane reference: edina, izbrana v terminalu ali privzeta (neinteraktivno).
+
+    Konča z navodilom, če v references/ ni nobenega paketa.
+    """
+    infos = list_references()
+    if len(infos) == 0:
+        sys.exit(f"No reference bundles in {REFERENCES_DIR}. Make one: python scripts/make_reference.py "
+                 "<checked session> --frames <lying> <lifting> <standing>, or pass --ref <session>.")
+    default_number = 1
+    for number, info in enumerate(infos, start=1):
+        if info["path"] == DEFAULT_REFERENCE:
+            default_number = number
+    if len(infos) == 1:
+        print(f"Reference: {infos[0]['name']} ({infos[0]['note']})")
+        return infos[0]["path"]
+    if not common.is_interactive():
+        chosen = infos[default_number - 1]
+        print(f"Reference: {chosen['name']} (default, non-interactive; choose with --ref)")
+        return chosen["path"]
+    print("References (lies = side of the root where the lying lamella lies; mirrored automatically):")
+    print_references(infos)
+    while True:
+        answer = common.ask_text("Reference number", str(default_number))
+        if answer.isdigit() and 1 <= int(answer) <= len(infos):
+            break
+        print(f"Please enter a number from 1 to {len(infos)}.")
+    chosen = infos[int(answer) - 1]
+    preview_path = chosen["path"].with_suffix(".png")
+    if preview_path.exists() and common.ask_yes_no(f"Open the preview of {chosen['name']}?", False):
+        common.open_file(preview_path)
+    return chosen["path"]
 
 
 def save_preview(reference, path):
@@ -141,11 +229,19 @@ def save_preview(reference, path):
 def main():
     """Zbere reference iz seje in jih zapiše v paket .npz s sliko za pregled."""
     parser = argparse.ArgumentParser(description="Reference bundle for run_sam2_ref.py from a checked session")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="checked session (masks in sam2_labels.npz)")
     parser.add_argument("--frames", type=int, nargs="+", default=DEFAULT_FRAMES,
                         help="frames to use: lying, lifting, standing (JPEG indices)")
-    parser.add_argument("--out", default=None, help="default references/<session>.npz")
+    parser.add_argument("--name", default=None, help="bundle name, default the session name")
+    parser.add_argument("--note", default=None, help="short description (lamella, light, setup); default: ask")
+    parser.add_argument("--out", default=None, help="default references/<name>.npz")
+    parser.add_argument("--list", action="store_true", help="list the bundles in references/")
     args = parser.parse_args()
+    if args.list:
+        print_references(list_references())
+        return
+    if args.session is None:
+        parser.error("give a session, or --list")
     session = common.short_name(args.session)
 
     reference = references_from_session(session, args.frames)
@@ -153,7 +249,14 @@ def main():
         lies_left = common.ask_yes_no(f"In {session}, does the lying lamella lie LEFT of its root?", False)
         reference["lies_left"] = lies_left
 
-    out_path = common.ROOT / "references" / f"{session}.npz"
+    note = args.note
+    if note is None:
+        note = common.ask_text("Short description (lamella, light, setup; Enter = none)", "")
+
+    name = session
+    if args.name is not None:
+        name = args.name
+    out_path = REFERENCES_DIR / f"{name}.npz"
     if args.out is not None:
         out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -168,13 +271,14 @@ def main():
         source_session=reference["source_session"],
         prompts=reference["prompts"],
         created=datetime.date.today().isoformat(),
+        note=note,
     )
     preview_path = out_path.with_suffix(".png")
     save_preview(reference, preview_path)
     print(f"{session}: frames {list(args.frames)}, root ({reference['root_xy'][0]:.1f}, "
           f"{reference['root_xy'][1]:.1f}) px, lies left of root: {reference['lies_left']}")
     print(f"-> {out_path} ({out_path.stat().st_size // 1024} KB), preview {preview_path}")
-    print(f"Use: python scripts/run_sam2_ref.py <session> --ref {out_path}")
+    print(f"Use: python scripts/run_sam2_ref.py <session> --ref {out_path}  (or choose it from the list)")
 
 
 if __name__ == "__main__":

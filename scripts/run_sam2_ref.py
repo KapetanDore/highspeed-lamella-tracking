@@ -5,8 +5,9 @@ Uporaba:
         [--ref-frames 130 195 338] [--shift DX DY] [--model tiny] [--pause 0.3]
         [--out sam2_labels.npz] [--overwrite] [--mirror auto|yes|no]
 
---ref je paket iz make_reference.py (privzeto references/CCW_snap1.npz) ali ime obdelane seje
-(potem --ref-frames izbere posnetke). Brez razpona vpraša za aktivni del iz motion.json.
+--ref je paket iz make_reference.py ali ime obdelane seje (potem --ref-frames izbere posnetke).
+Brez --ref ponudi seznam paketov v references/ in vpraša, katerega uporabiti (neinteraktivno:
+references/CCW_snap1.npz). Brez razpona vpraša za aktivni del iz motion.json.
 
 Zamisel: pred posnetke ciljne seje postavimo nekaj posnetkov referenčne seje (ležeča, nagnjena,
 stoječa lamela) skupaj z njihovimi preverjenimi maskami SAM 2. SAM 2 jih dobi z add_new_mask
@@ -45,12 +46,11 @@ import sam2.sam2_video_predictor as sam2_video
 import torch
 
 from centerline import EDGE_LABEL, clean_mask
-from make_reference import load_reference
+from make_reference import choose_reference, load_reference
 from refine2 import find_base_root
 from run_sam2 import MODEL_FILES, OBJECTS, LazyFrames, load_model, logits_to_labels
 
 PROBE_FRAMES = 8  # število posnetkov v predhodnem prehodu za oceno premika
-DEFAULT_REFERENCE = "references/CCW_snap1.npz"  # paket iz make_reference.py (kliki in maske CCW_snap1)
 
 
 def session_lies_left_from_name(session):
@@ -198,8 +198,9 @@ def main():
     parser = argparse.ArgumentParser(description="SAM 2 masks without clicks, using a reference as memory")
     parser.add_argument("session")
     parser.add_argument("range", nargs="*", type=int, help="first last frame (default: ask, from motion.json)")
-    parser.add_argument("--ref", default=DEFAULT_REFERENCE,
-                        help="reference bundle .npz (make_reference.py) or a processed session name")
+    parser.add_argument("--ref", default=None,
+                        help="reference bundle .npz (make_reference.py) or a processed session name; "
+                             "default: choose from references/")
     parser.add_argument("--ref-frames", type=int, nargs="+", default=None,
                         help="with a session name as --ref: frames to use (lying, lifting, standing)")
     parser.add_argument("--shift", type=int, nargs=2, default=None, help="DX DY px (default: estimated)")
@@ -225,10 +226,13 @@ def main():
     frames, first, last = load_frame_range(session, first, last)
     height, width = frames.shape[1:]
 
-    reference = load_reference(args.ref, args.ref_frames)
+    ref = args.ref
+    if ref is None:
+        ref = str(choose_reference())
+    reference = load_reference(ref, args.ref_frames)
     mirror = decide_mirror(args.mirror, session, reference)
     images, labels, ref_root = prepare_references(reference, mirror)
-    print(f"{session}: frames {first}-{last}; reference {reference['source_session']} frames "
+    print(f"{session}: frames {first}-{last}; reference {reference['name']} ({reference['source_session']}) frames "
           f"{list(reference['frames'])}, mirrored: {mirror}")
 
     predictor = load_model(args.model)
@@ -260,6 +264,7 @@ def main():
         objects=json.dumps(OBJECTS),
         model=args.model,
         ref_session=reference["source_session"],
+        ref_name=reference["name"],
         ref_frames=np.array(reference["frames"]),
         mirror=mirror,
         shift=np.array(shift),

@@ -197,7 +197,9 @@ def main():
         run_script("configure.py", ["--status"], environment)
         # Paket referenc iz A, kot ga kolega dobi za CCW_snap1.
         bundle = work / "reference_syn_CCW_A.npz"
-        run_script("make_reference.py", ["syn_CCW_A", "--frames", "5", "45", "115", "--out", bundle], environment)
+        run_script("make_reference.py", ["syn_CCW_A", "--frames", "5", "45", "115", "--note", "synthetic test",
+                                         "--out", bundle], environment)
+        run_script("make_reference.py", ["--list"], environment)
         checks.check("reference bundle", bundle.exists() and bundle.with_suffix(".png").exists(), str(bundle))
         run_script("run_sam2_ref.py", ["syn_CW_B", "--ref", bundle, "--pause", "0"], environment)
         labels_file = np.load(analysis / "syn_CW_B" / "sam2_labels.npz")
