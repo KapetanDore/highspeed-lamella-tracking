@@ -11,10 +11,8 @@ setup.bmp
 # Model weights (download again, see CLAUDE.md)
 models/
 
-# Generated outputs; manual click prompts are kept
-analysis/**
-!analysis/*/
-!analysis/*/prompts.json
+# Generated outputs (the clicks of CCW_snap1 are in references/CCW_snap1.npz)
+analysis/
 
 # Large ilastik project files (binary, contain labels)
 *.ilp
@@ -42,3 +40,9 @@ ci-requirements.txt
 straightair.json
 # Default output folder
 outputs/
+
+# Gregor's own material, not part of the tool for colleagues
+analysis_py/
+predstavitev/
+razlaga_modela.md
+log.txt
