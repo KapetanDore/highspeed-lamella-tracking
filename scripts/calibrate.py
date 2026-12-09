@@ -1,7 +1,7 @@
 """Kalibracija seje: čas, koren, tla, merilo in zrcaljenje -> analysis/<seja>/calibration.json.
 
 Uporaba:
-    .venv/bin/python scripts/calibrate.py CCW_snap1 [--px-per-mm 60] [--v1-root]
+    .venv/bin/python scripts/calibrate.py CCW_snap1 [--px-per-mm 60] [--mirror auto] [--v1-root]
 
 Čas je iz metapodatkov kamere (.cihx). Tla so iz klikov `floor` v prompts.json, sicer vodoravna.
 
@@ -11,6 +11,9 @@ enako kot v refine2.py). Vrstni red virov:
 2. kliki `root`: x = mediana klikov, y = tla pod tem x (če ni klikov `floor`, mediana klikov),
 3. CoTracker: točka, ki se najmanj premika (groba ocena).
 Vir je zapisan v `root_source` in `floor_source`, da se vidi, kaj je ocena.
+
+Zrcaljenje x (`--mirror auto|yes|no`): koordinate so obrnjene tako, da ležeča lamela kaže v +x.
+auto = iz mask (na kateri strani korena leži ležeča lamela), sicer iz imena seje (CCW = zrcaljeno).
 
 `--v1-root` vrne stari dogovor iz v1 (centerline.py, refine.py, 8. 12.): koren pol debeline
 traku nad tlemi (`root_convention` = "midline_above_floor"), x iz klikov `root`.
@@ -97,23 +100,85 @@ def root_from_cotracker(session):
     return [float(root_xy[0]), float(root_xy[1])]
 
 
-def root_from_standing_masks(session):
-    """Oceni koren kot dno stoječe lamele v maskah SAM 2 (seje brez klikov).
-
-    Vrne (x, y) px ali None, če mask ni ali lamela nikjer ne stoji. Enako kot koren v refine2.py.
-    """
+def load_edge_masks(session):
+    """Vrne seznam očiščenih mask roba iz sam2_labels.npz (None za prazne posnetke) ali None, če datoteke ni."""
     labels_path = common.analysis_dir(session) / "sam2_labels.npz"
     if not labels_path.exists():
         return None
-    from centerline import EDGE_LABEL, clean_mask  # uvoz tu, ker je potreben le za to oceno
-    from refine2 import find_base_root
+    from centerline import EDGE_LABEL, clean_mask  # uvoz tu, ker je potreben le za oceno iz mask
 
     labels = np.load(labels_path)["labels"]
     masks = []
     for frame_labels in labels:
         masks.append(clean_mask(frame_labels == EDGE_LABEL))
+    return masks
+
+
+def root_from_standing_masks(masks):
+    """Oceni koren kot dno stoječe lamele v maskah SAM 2.
+
+    Vrne (x, y) px ali None, če mask ni ali lamela nikjer ne stoji. Enako kot koren v refine2.py.
+    """
+    if masks is None:
+        return None
+    from refine2 import find_base_root
+
     root_xy, _, _ = find_base_root(masks)
     return root_xy
+
+
+def mirror_from_masks(masks, root_xy):
+    """Ugotovi, na kateri strani korena leži ležeča lamela.
+
+    Za vsak posnetek, kjer lamela ni pokončna, primerja težišče maske z x korena.
+    Vrne (True = leži levo od korena, zato zrcalimo; delež posnetkov, ki se strinjajo, število posnetkov)
+    ali (None, 0, 0), če ležečih posnetkov ni.
+    """
+    from refine2 import is_near_vertical
+
+    left_count = 0
+    lying_count = 0
+    for mask in masks:
+        if mask is None or not mask.any() or is_near_vertical(mask):
+            continue
+        cols = np.nonzero(mask)[1]
+        lying_count += 1
+        if cols.mean() < root_xy[0]:
+            left_count += 1
+    if lying_count == 0:
+        return None, 0, 0
+    lies_left = left_count > lying_count / 2
+    agreement = max(left_count, lying_count - left_count) / lying_count
+    return lies_left, agreement, lying_count
+
+
+def mirror_from_name(session):
+    """Vrne True za ime s 'CCW', False za ime s 'CW', None, če ime smeri ne pove."""
+    if "CCW" in session:
+        return True
+    if "CW" in session:
+        return False
+    return None
+
+
+def decide_mirror(choice, masks, root_xy, session):
+    """Vrne (mirror_x, vir) glede na --mirror; pri 'auto' najprej maske, nato ime seje."""
+    if choice == "yes":
+        return True, "argument"
+    if choice == "no":
+        return False, "argument"
+    from_name = mirror_from_name(session)
+    if masks is not None:
+        lies_left, agreement, lying_count = mirror_from_masks(masks, root_xy)
+        if lies_left is not None and lying_count >= 3 and agreement >= 0.8:
+            if from_name is not None and from_name != lies_left:
+                print(f"OPOZORILO: maske kažejo zrcaljenje {lies_left}, ime seje {from_name}; uporabim maske. "
+                      f"Preveri smer ali podaj --mirror yes/no.")
+            return lies_left, f"masks ({lying_count} lying frames, {agreement:.0%} agree)"
+    if from_name is not None:
+        return from_name, "session_name"
+    raise SystemExit("Zrcaljenja ni mogoče določiti (ni ležečih posnetkov, ime brez CW/CCW): "
+                     "podaj --mirror yes (lamela leži levo od korena) ali --mirror no.")
 
 
 def floor_angle_from_prompts(prompts):
@@ -148,12 +213,12 @@ def root_v1(prompts, root_click_xy, session):
     return root_xy, "clicked_x_median_y_floor_minus_half_width", half_width
 
 
-def root_at_floor(prompts, root_click_xy, session):
+def root_at_floor(prompts, root_click_xy, session, masks):
     """Koren na tleh (dogovor v2): stoječe maske, sicer kliki `root` na tleh, sicer CoTracker.
 
     Vrne (koren (x, y) px ali None, vir).
     """
-    root_xy = root_from_standing_masks(session)
+    root_xy = root_from_standing_masks(masks)
     if root_xy is not None:
         return root_xy, "estimated_base_of_standing_strip"
     if root_click_xy is not None:
@@ -173,6 +238,8 @@ def main():
     parser.add_argument("session")
     parser.add_argument("--px-per-mm", type=float, default=DEFAULT_PX_PER_MM)
     parser.add_argument("--v1-root", action="store_true", help="koren pol debeline nad tlemi (v1)")
+    parser.add_argument("--mirror", choices=["auto", "yes", "no"], default="auto",
+                        help="yes = lamela leži levo od korena (x se obrne)")
     args = parser.parse_args()
     session = common.short_name(args.session)
 
@@ -186,6 +253,7 @@ def main():
         prompts = common.load_prompts(session)
 
     root_click_xy, root_click_spread = root_clicks_median(prompts)
+    masks = load_edge_masks(session)
     half_width = None
     if args.v1_root:
         root_convention = "midline_above_floor"
@@ -194,7 +262,7 @@ def main():
             raise SystemExit("--v1-root potrebuje klike `root` (click_prompts.py).")
     else:
         root_convention = "floor_contact"
-        root_xy, root_source = root_at_floor(prompts, root_click_xy, session)
+        root_xy, root_source = root_at_floor(prompts, root_click_xy, session, masks)
         if root_xy is None:
             raise SystemExit("Ni korena: poženi run_sam2.py ali run_sam2_ref.py (maske) "
                              "ali klikni plast `root` v click_prompts.py.")
@@ -206,7 +274,7 @@ def main():
         floor_source = "assumed_horizontal"
 
     # CCW: lamela leži levo od korena, zato x zrcalimo, da ležeča lamela kaže v +x.
-    mirror_x = session.startswith("CCW")
+    mirror_x, mirror_source = decide_mirror(args.mirror, masks, root_xy, session)
 
     calibration = {
         "session": session,
@@ -225,9 +293,10 @@ def main():
         "px_per_mm": args.px_per_mm,
         "px_per_mm_source": "approximate_from_memory",
         "mirror_x": mirror_x,
+        "mirror_source": mirror_source,
     }
     out_path = common.analysis_dir(session) / "calibration.json"
-    out_path.write_text(json.dumps(calibration, indent=1))
+    out_path.write_text(json.dumps(calibration, indent=1), encoding="utf-8")
 
     print(f"{session}: {record_rate} fps, skipFrame {skip_frame}, startFrame {start_frame}")
     print(f"koren: ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px [{root_source}, {root_convention}]")
@@ -237,7 +306,7 @@ def main():
     if half_width is not None:
         print(f"  polovica debeline {half_width:.1f} px")
     print(f"tla: {math.degrees(floor_angle):.2f} deg [{floor_source}]")
-    print(f"merilo: {args.px_per_mm} px/mm, zrcaljenje x: {mirror_x}")
+    print(f"merilo: {args.px_per_mm} px/mm, zrcaljenje x: {mirror_x} [{mirror_source}]")
     print(f"-> {out_path}")
 
 

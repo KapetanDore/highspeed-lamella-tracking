@@ -3,7 +3,7 @@
 Uporaba:
     .venv/bin/python scripts/run_sam2_ref.py CCW_sweep1 [first last] [--ref CCW_snap1]
         [--ref-frames 130 195 338] [--shift DX DY] [--model tiny] [--pause 0.3]
-        [--out sam2_labels.npz] [--overwrite]
+        [--out sam2_labels.npz] [--overwrite] [--mirror auto|yes|no]
 
 Zamisel: pred posnetke ciljne seje postavimo nekaj posnetkov referenčne seje (ležeča, nagnjena,
 stoječa lamela) skupaj z njihovimi preverjenimi maskami SAM 2. SAM 2 jih dobi z add_new_mask
@@ -46,10 +46,27 @@ PROBE_FRAMES = 8  # število posnetkov v predhodnem prehodu za oceno premika
 
 
 def direction(session):
-    """Vrne smer vrtenja seje: 'CCW' ali 'CW' (iz začetka kratkega imena, npr. 'CCW_snap1')."""
-    if short_name(session).startswith("CCW"):
+    """Vrne smer vrtenja seje iz imena: 'CCW', 'CW' ali None, če ime smeri ne pove."""
+    name = short_name(session)
+    if "CCW" in name:  # najprej CCW, ker 'CCW' vsebuje tudi 'CW'
         return "CCW"
-    return "CW"
+    if "CW" in name:
+        return "CW"
+    return None
+
+
+def decide_mirror(choice, session, ref_session):
+    """Vrne True, če je treba reference zrcaliti: --mirror yes/no ali auto iz imen sej."""
+    if choice == "yes":
+        return True
+    if choice == "no":
+        return False
+    target_direction = direction(session)
+    ref_direction = direction(ref_session)
+    if target_direction is None or ref_direction is None:
+        sys.exit("Iz imen sej ni razvidno, ali je smer ista (CW/CCW): podaj --mirror yes ali --mirror no "
+                 "(yes = lamela leži na drugi strani korena kot v referenci).")
+    return target_direction != ref_direction
 
 
 def reference_root(ref_labels):
@@ -186,6 +203,8 @@ def main():
     parser.add_argument("--pause", type=float, default=0.3, help="seconds of GPU idle per frame")
     parser.add_argument("--out", default="sam2_labels.npz")
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--mirror", choices=["auto", "yes", "no"], default="auto",
+                        help="zrcaljenje referenc; auto = iz imen sej (CW/CCW)")
     args = parser.parse_args()
     session = short_name(args.session)  # dolgo ime mape -> kratko, npr. 'CCW_sweep1'
     ref_session = short_name(args.ref)
@@ -203,7 +222,7 @@ def main():
     frames, first, last = load_frame_range(session, first, last)
     height, width = frames.shape[1:]
 
-    mirror = direction(session) != direction(ref_session)
+    mirror = decide_mirror(args.mirror, session, ref_session)
     images, labels, ref_root = load_references(ref_session, args.ref_frames, mirror)
 
     config, checkpoint = MODEL_FILES[args.model]

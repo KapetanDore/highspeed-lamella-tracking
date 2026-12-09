@@ -41,7 +41,7 @@ LAMELLA_WIDTH_PT = 7  # debelina črte lamele v rekonstrukciji
 def read_frames_csv(path):
     """Vrne stolpce frames.csv kot slovar {ime: numpy tabela float} (prazno -> nan)."""
     columns = {}
-    with open(path) as handle:
+    with open(path, encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
         for row in reader:
             for name, value in row.items():
@@ -139,8 +139,10 @@ def make_gif(mp4_path, gif_path, width, fps):
     """Iz mp4 naredi gif z ffmpeg (najprej paleta barv, nato gif s to paleto)."""
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
-        print("ffmpeg ni nameščen, gif preskočen")
-        return
+        # Paket imageio-ffmpeg ima svoj ffmpeg (tudi na Windows), ki ga uporablja že zapis mp4.
+        import imageio_ffmpeg
+
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     palette_path = gif_path.with_suffix(".palette.png")
     scale = f"fps={fps},scale={width}:-1:flags=lanczos"
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(mp4_path),
@@ -172,7 +174,7 @@ def main():
         suffix = f"_{args.tag}"
         args.fit = True  # model z oznako ima obris traku kot --fit
         calibration_name = f"calibration_{args.tag}.json"  # koren modela v2
-    calibration = json.loads((out_dir / calibration_name).read_text())
+    calibration = json.loads((out_dir / calibration_name).read_text(encoding="utf-8"))
     centerlines = np.load(out_dir / f"centerlines{suffix}.npz")
     half_width_px = None
     camera_title = "kamera + SAM 2 + središčnica"

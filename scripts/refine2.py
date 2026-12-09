@@ -530,7 +530,7 @@ def main():
     options.temporal_weight = args.temporal_weight
     options.cover_weight = args.cover_weight
 
-    calibration = json.loads((out_dir / "calibration.json").read_text())
+    calibration = json.loads((out_dir / "calibration.json").read_text(encoding="utf-8"))
     options.clamp_angle = calibration["floor_angle_rad"] - math.pi / 2  # pravokotno na tla, navzgor
     sam2 = np.load(out_dir / "sam2_labels.npz")
     labels = sam2["labels"]
@@ -557,7 +557,8 @@ def main():
         calibration2["root_source"] = root_source
         calibration2["root_v1_xy_px"] = calibration["root_xy_px"]
         calibration2["base_half_width_px"] = base_half_width
-        (out_dir / f"calibration_{args.tag}.json").write_text(json.dumps(calibration2, indent=1))
+        calibration2_path = out_dir / f"calibration_{args.tag}.json"
+        calibration2_path.write_text(json.dumps(calibration2, indent=1), encoding="utf-8")
 
         frame_data_list = []
         first_mask = None
@@ -644,7 +645,7 @@ def main():
         "fit_rms_px", "root_rms_px", "qc_ok", "qc_note",
     ]
     flagged = 0
-    with open(csv_path, "w", newline="") as handle:
+    with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(columns)
         for index in range(frame_count):

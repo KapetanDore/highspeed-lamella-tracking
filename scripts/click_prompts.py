@@ -107,7 +107,7 @@ def main(session: str, n_points: int | None = None):
     frames = load_jpgs(session)
     prompts_path = out_dir / "prompts.json"
     if prompts_path.exists():
-        saved = json.loads(prompts_path.read_text())
+        saved = json.loads(prompts_path.read_text(encoding="utf-8"))
     else:
         saved = {}
 
@@ -148,7 +148,7 @@ def main(session: str, n_points: int | None = None):
     if len(set(counts.values())) > 1:
         print(f"WARNING: track point counts differ between frames {dict(sorted(counts.items()))}; "
               "run_cotracker.py will refuse them")
-    prompts_path.write_text(json.dumps(prompts, indent=1))
+    prompts_path.write_text(json.dumps(prompts, indent=1), encoding="utf-8")
 
     sizes = {}
     for name, points in prompts.items():

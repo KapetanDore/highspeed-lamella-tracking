@@ -2,14 +2,27 @@
 
 Ta modul uvozi PRED torch: nastavi okoljske spremenljivke za MPS.
 Računalnik ima 18 GB skupnega RAM-a (glej CLAUDE.md, HARDWARE LIMITS).
+
+Okoljske spremenljivke (vse neobvezne):
+    STRAIGHTAIR_DATA        mapa s surovimi sejami (privzeto mapa projekta)
+    STRAIGHTAIR_PREFIX      predpona imen map sej (privzeto 'h5_w1_air_0-5Hz')
+    STRAIGHTAIR_MEMORY_GB   meja RAM-a za MemoryGuard v GB (privzeto 7)
+Seja je lahko kratko ime ('CCW_snap1'), celo ime mape ali pot do mape.
+Izhodi so vedno v <projekt>/analysis/<kratko ime>/.
 """
 
 import _thread
 import json
 import os
 import re
+import sys
 import threading
 from pathlib import Path
+
+# Windows: izpis v datoteko ali cev sicer uporabi kodno stran cp1252, ki nima č, š, ž (UnicodeEncodeError).
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 # MPS javi napako zaradi pomanjkanja pomnilnika, namesto da bi ves sistem začel swapati.
 # setdefault nastavi spremenljivko samo, če še ni nastavljena.
@@ -25,32 +38,34 @@ import tifffile
 
 ROOT = Path(__file__).resolve().parent.parent  # mapa projekta
 MODELS = ROOT / "models"
-SESSION_PREFIX = "h5_w1_air_0-5Hz"
+DATA_DIR = Path(os.environ.get("STRAIGHTAIR_DATA", str(ROOT)))  # mapa s surovimi sejami
+SESSION_PREFIX = os.environ.get("STRAIGHTAIR_PREFIX", "h5_w1_air_0-5Hz")
 # Datoteke posnetkov se končajo s 6-mestno številko posnetka, npr. img_S0001000123.tif -> 000123.
 FRAME_RE = re.compile(r"(\d{6})\.tif$")
-MEMORY_LIMIT_GB = 7.0
+MEMORY_LIMIT_GB = float(os.environ.get("STRAIGHTAIR_MEMORY_GB", "7.0"))
 
 
 def session_dir(session: str) -> Path:
     """Vrne mapo s surovimi podatki seje.
 
-    Sprejme 'CCW_snap1' ali celo ime mape 'h5_w1_air_0-5HzCCW_snap1'.
+    Sprejme pot do mape, celo ime mape v DATA_DIR ('h5_w1_air_0-5HzCCW_snap1')
+    ali kratko ime ('CCW_snap1', doda se SESSION_PREFIX).
     Sproži FileNotFoundError, če mapa ne obstaja.
     """
-    if session.startswith("h5_"):
-        folder_name = session
-    else:
-        folder_name = SESSION_PREFIX + session
-    path = ROOT / folder_name
-    if not path.is_dir():
-        raise FileNotFoundError(path)
-    return path
+    # Pot iz trenutne mape pride zadnja, da npr. analysis/CCW_snap1 ne prevlada nad surovo sejo.
+    candidates = [DATA_DIR / (SESSION_PREFIX + session), DATA_DIR / session, Path(session)]
+    for path in candidates:
+        if path.is_dir():
+            return path.resolve()
+    raise FileNotFoundError(f"seja '{session}' ni najdena; iskano: {[str(path) for path in candidates]}")
 
 
 def short_name(session: str) -> str:
-    """Vrne kratko ime seje, npr. 'CCW_snap1'."""
+    """Vrne kratko ime seje, npr. 'CCW_snap1' (ime mape brez SESSION_PREFIX)."""
     folder_name = session_dir(session).name
-    return folder_name.replace(SESSION_PREFIX, "")
+    if folder_name.startswith(SESSION_PREFIX):
+        return folder_name[len(SESSION_PREFIX):]
+    return folder_name
 
 
 def analysis_dir(session: str) -> Path:
@@ -133,13 +148,15 @@ def load_frame_range(session: str, first: int | None, last: int | None):
 def load_prompts(session: str) -> dict:
     """Vrne klike iz analysis/<seja>/prompts.json: {ime plasti: [[t, x, y], ...]}."""
     prompts_path = analysis_dir(session) / "prompts.json"
-    return json.loads(prompts_path.read_text())
+    return json.loads(prompts_path.read_text(encoding="utf-8"))
 
 
 def torch_device() -> str:
-    """Vrne 'mps' (Applov GPU), če je na voljo, sicer 'cpu'."""
+    """Vrne 'cuda' (NVIDIA), 'mps' (Applov GPU) ali 'cpu', kar je na voljo (v tem vrstnem redu)."""
     import torch  # uvoz tukaj, da lahke skripte ne nalagajo torch
 
+    if torch.cuda.is_available():
+        return "cuda"
     if torch.backends.mps.is_available():
         return "mps"
     return "cpu"
@@ -148,7 +165,8 @@ def torch_device() -> str:
 def used_memory_gb() -> float:
     """Vrne pomnilnik, ki ga porablja ta proces, v GB.
 
-    To je RSS procesa plus pomnilnik, ki ga drži gonilnik MPS (skupni pomnilnik).
+    To je RSS procesa plus pomnilnik, ki ga drži gonilnik MPS (skupni pomnilnik na Macu).
+    Pomnilnik grafične kartice NVIDIA je ločen od RAM-a in tu ni štet (glej MemoryGuard).
     """
     used = psutil.Process().memory_info().rss
     try:
@@ -200,3 +218,17 @@ class MemoryGuard:
         if self.exceeded:
             raise MemoryError(f"memory above {self.limit_gb} GB, job aborted")
         print(f"peak memory ~{self.peak_gb:.1f} GB (limit {self.limit_gb} GB)")
+        gpu_peak_gb = cuda_peak_gb()
+        if gpu_peak_gb is not None:
+            print(f"peak GPU memory (CUDA) ~{gpu_peak_gb:.1f} GB")
+
+
+def cuda_peak_gb():
+    """Vrne največji pomnilnik grafične kartice NVIDIA, ki ga je zasedel torch (GB), ali None."""
+    if "torch" not in sys.modules:
+        return None  # torch ni uvožen: skripta ga ne uporablja
+    import torch
+
+    if not torch.cuda.is_available():
+        return None
+    return torch.cuda.max_memory_allocated() / 1e9

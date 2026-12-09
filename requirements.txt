@@ -1,0 +1,30 @@
+# Python 3.12. Versions tested on macOS (Apple Silicon, MPS) on 2026-12-09.
+#
+# Windows with an NVIDIA GPU: install torch and torchvision from the PyTorch CUDA index FIRST,
+# then this file (pip keeps the CUDA build). Use the command that https://pytorch.org/get-started/locally/
+# gives for the installed CUDA version, i.e.
+#   pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cuXXX
+# SAM 2: set SAM2_BUILD_CUDA=0 before installing on Windows (skips the optional CUDA extension,
+# which only post-processes masks; results stay usable).
+
+numpy==2.5.5
+scipy==1.18.1
+scikit-image==0.26.0
+matplotlib==3.11.2
+pillow==13.0.0
+imageio==2.38.2
+imageio-ffmpeg==0.8.2
+tifffile==2026.11.26
+imagecodecs==2026.11.11
+psutil==7.2.2
+
+torch==2.15.0
+torchvision==0.29.2
+sam2 @ git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4
+
+# Click tool and mask review (napari with a Qt backend)
+napari==0.10.0
+PyQt6==6.12.1
+
+# Optional: CoTracker (run_cotracker.py, not needed for the v2 pipeline)
+# cotracker @ git+https://github.com/facebookresearch/co-tracker.git@82e02e8029753ad4ef13cf06be7f4fc5facdda4d

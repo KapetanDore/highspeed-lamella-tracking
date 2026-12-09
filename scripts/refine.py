@@ -189,7 +189,7 @@ def main():
     session = common.short_name(args.session)
     out_dir = common.analysis_dir(session)
 
-    calibration = json.loads((out_dir / "calibration.json").read_text())
+    calibration = json.loads((out_dir / "calibration.json").read_text(encoding="utf-8"))
     sam2 = np.load(out_dir / "sam2_labels.npz")
     labels = sam2["labels"]
     first_frame = int(sam2["first_frame"])
@@ -261,7 +261,7 @@ def main():
         "theta_chord_deg", "theta_tip_deg", "fit_rms_px", "qc_ok", "qc_note",
     ]
     flagged = 0
-    with open(csv_path, "w", newline="") as handle:
+    with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(columns)
         for index in range(frame_count):
