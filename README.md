@@ -35,15 +35,20 @@ Odgovore shrani v `straightair.json`. `python scripts/configure.py --status` poz
 
 ## 3. Vsaka seja (`S=ime_seje`)
 
-| #   | Ukaz                                      | output                                                    | User input                     |
-| --- | ----------------------------------------- | --------------------------------------------------------- | ------------------------------ |
-| 1   | `python scripts/export_frames.py $S`      | TIFF v JPEG                                               |                                |
-| 2   | `python scripts/find_motion.py $S`        | aktivni del seje                                          |                                |
-| 3   | `python scripts/run_sam2_ref.py $S`       | maske roba in ploskve brez user inputov oznak na sliki    | referenca, aktivni del, prepis |
-| 4   | `python scripts/check_masks.py $S`        | preveri maske                                             | ob napaki vodi skozi popravek  |
-| 5   | `python scripts/calibrate.py $S`          | čas, koren, tla, merilo, zrcaljenje                       | merilo px/mm                   |
-| 6   | `python scripts/refine2.py $S`            | model traku: konica, koti, ukrivljenost, stik s tlemi, QC |                                |
-| 7   | `python scripts/overlay.py $S --tag fit2` | video in gif za pregled                                   |                                |
+| #   | Ukaz                                                                                               | output                                                    | User input                     |
+| --- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------ |
+| 1   | `python scripts/export_frames.py $S`                                                               | TIFF v JPEG                                               |                                |
+| 2   | `python scripts/find_motion.py $S`                                                                 | aktivni del seje                                          |                                |
+| 3   | `python scripts/run_sam2_ref.py $S`                                                                | maske roba in ploskve brez user inputov oznak na sliki    | referenca, aktivni del, prepis |
+| 3a* | `python scripts/click_prompts.py $S`                                                               | kliki `edge` in `face` na 2 do 3 posnetkih (namesto 3)    | kliki v oknu                   |
+| 3b* | `python scripts/run_sam2.py $S`                                                                    | maske roba in ploskve iz klikov (namesto 3)               | aktivni del, prepis            |
+| 4   | `python scripts/check_masks.py $S`                                                                 | preveri maske                                             | ob napaki vodi skozi popravek  |
+| 5   | `python scripts/calibrate.py $S`                                                                   | čas, koren, tla, merilo, zrcaljenje                       | merilo px/mm                   |
+| 6   | `python scripts/refine2.py $S`                                                                     | model traku: konica, koti, ukrivljenost, stik s tlemi, QC |                                |
+| 7   | `python scripts/overlay.py $S --tag fit2`                                                          | video in gif za pregled                                   |                                |
+| 8*  | `python scripts/make_reference.py $S --frames <leži> <dviga> <stoji> --name <ime> --note "<opis>"` | nova referenca `references/<ime>.npz`                     | opis                           |
+
+`*` = samo enkrat, ko delaš novo referenco (razdelek 5): namesto koraka 3 koraka 3a\* in 3b\*, na koncu še 8\*.
 
 Odgovori so `y` ali `n`
 
@@ -71,20 +76,5 @@ Celotne središčnice (50 točk na posnetek) so v `centerlines_fit2.npz`.
 
 Ce imas drugacno lamelo ki zgleda drugace, svetlobo ali povečavo, za katero priložena referenca CCW_snap1 ne da dobrih mask. (najprej preveri z referenco ce dela ce ne pa to uporabis)
 
-`*` = samo enkrat, ko delaš novo referenco. Ostali koraki so isti kot pri vsaki seji.
-
-1. Eno sejo obdelaš s kliki in iz nje narediš referenco:
-
-   ```bash
-   python scripts/export_frames.py $S
-   python scripts/find_motion.py $S
-   python scripts/click_prompts.py $S       # *  klikneš edge in face na 2 do 3 posnetkih
-   python scripts/run_sam2.py $S            # *  namesto run_sam2_ref.py
-   python scripts/check_masks.py $S
-   python scripts/calibrate.py $S
-   python scripts/refine2.py $S
-   python scripts/overlay.py $S --tag fit2
-   python scripts/make_reference.py $S --frames <leži> <dviga> <stoji> --name <ime> --note "<opis>"   # *
-   ```
-
-2. Vse ostale seje te postavitve gredo brez klikov (koraki 1 do 7 iz tabele). Pri koraku 3 izbereš to referenco s seznama.
+1. Eno sejo obdelaš po razdelku 3 s koraki z `*`: 1, 2, 3a\*, 3b\*, 4 do 7, nato 8\*.
+2. Vse ostale seje te postavitve gredo brez klikov (razdelek 3, koraki 1 do 7). Pri koraku 3 izbereš to referenco s seznama.
