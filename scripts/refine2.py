@@ -76,7 +76,7 @@ class FitOptions:
 
 def is_near_vertical(mask):
     """Vrne True, ko je maska skoraj pokončna (širina < VERTICAL_ASPECT x višina)."""
-    if mask is None:
+    if mask is None or not mask.any():
         return False
     rows = np.nonzero(mask.any(axis=1))[0]
     cols = np.nonzero(mask.any(axis=0))[0]
@@ -90,6 +90,7 @@ def find_base_root(masks):
 
     Sprejme seznam očiščenih mask (ali None). Uporabi samo skoraj pokončne posnetke.
     Vrne (x, y) px, polovico širine traku 10 do 30 px nad dnom (px) in število uporabljenih posnetkov.
+    Vrne (None, None, 0), če ni nobenega uporabnega posnetka.
     """
     mid_x_values = []
     bottom_values = []
@@ -99,12 +100,19 @@ def find_base_root(masks):
             continue
         rows = np.nonzero(mask.any(axis=1))[0]
         bottom = rows.max()
-        for row in range(bottom - 30, bottom - 9):
+        first_row = max(bottom - 30, 0)  # ne pod vrh slike (negativen indeks bi bral z dna slike)
+        frame_mid_x = []
+        frame_half_width = []
+        for row in range(first_row, bottom - 9):
             row_cols = np.nonzero(mask[row])[0]
             if len(row_cols) == 0:
                 continue
-            mid_x_values.append(0.5 * (row_cols.min() + row_cols.max()))
-            half_width_values.append(0.5 * (row_cols.max() - row_cols.min() + 1))
+            frame_mid_x.append(0.5 * (row_cols.min() + row_cols.max()))
+            frame_half_width.append(0.5 * (row_cols.max() - row_cols.min() + 1))
+        if len(frame_mid_x) == 0:
+            continue  # maska prekratka (drobec): posnetka ne štejemo
+        mid_x_values.extend(frame_mid_x)
+        half_width_values.extend(frame_half_width)
         bottom_values.append(bottom)
     if len(bottom_values) == 0:
         return None, None, 0
@@ -231,14 +239,28 @@ def model_residuals(params, length, half_width, root_xy, frame_data, options, pr
     return np.concatenate(parts)
 
 
-def tip_sigma_px(result, knot_count, length, root_xy, options):
+def numeric_jacobian(residuals, params, step=1e-6):
+    """Vrne Jacobijevo matriko (ostanki x parametri) funkcije residuals z odvodom naprej."""
+    base = residuals(params)
+    jacobian = np.zeros((len(base), len(params)))
+    for index in range(len(params)):
+        shifted = params.copy()
+        shifted[index] += step
+        jacobian[:, index] = (residuals(shifted) - base) / step
+    return jacobian
+
+
+def tip_sigma_px(result, residuals, length, root_xy, options):
     """Oceni negotovost lege konice (px, 1 sigma) iz Jacobijeve matrike prileganja.
 
-    Kovarianca parametrov = (J^T J)^-1 * s^2, prenesena na konico z numeričnim odvodom.
+    Kovarianca parametrov = (J^T J)^-1 * s^2, s^2 = vsota kvadratov ostankov / prostostne stopnje,
+    prenesena na konico z numeričnim odvodom. J in ostanki so brez robustne cenilke soft_l1
+    (result.jac in result.cost sta z njo pomanjšana pri slabo prilegajočih se posnetkih,
+    zato bi bila sigma tam preoptimistična).
     """
-    jacobian = result.jac
+    jacobian = numeric_jacobian(residuals, result.x)
     dof = max(len(result.fun) - len(result.x), 1)
-    variance_scale = 2 * result.cost / dof  # cost = pol vsote kvadratov
+    variance_scale = float(np.sum(result.fun**2)) / dof  # result.fun = ostanki brez cenilke
     try:
         covariance = np.linalg.inv(jacobian.T @ jacobian) * variance_scale
     except np.linalg.LinAlgError:
@@ -294,7 +316,7 @@ def fit_frame(frame_data, root_xy, start_angles, length, half_width, free_size, 
     rms = float(np.sqrt(np.mean(sides**2)))
     sigma = math.nan
     if not free_size:
-        sigma = tip_sigma_px(result, len(angles), length, root_xy, options)
+        sigma = tip_sigma_px(result, residuals, length, root_xy, options)
     return angles, length, half_width, rms, sigma
 
 
@@ -405,12 +427,38 @@ def fit_session(frame_data_list, root_xy, first_mask, options, size_frames=None,
     }
 
 
+def valid_runs(valid):
+    """Vrne seznam (začetek, konec) neprekinjenih kosov True v tabeli valid (konec ni vključen)."""
+    runs = []
+    start = None
+    for index, is_valid in enumerate(valid):
+        if is_valid and start is None:
+            start = index
+        if not is_valid and start is not None:
+            runs.append((start, index))
+            start = None
+    if start is not None:
+        runs.append((start, len(valid)))
+    return runs
+
+
 def smooth_in_time(all_angles, window):
-    """Zgladi phi v vsakem vozlišču po času (Savitzky-Golay, red 2). window < 3 pomeni brez glajenja."""
+    """Zgladi phi v vsakem vozlišču po času (Savitzky-Golay, red 2). window < 3 pomeni brez glajenja.
+
+    Posnetki brez maske (vrstica NaN) ostanejo NaN. Vsak neprekinjen kos veljavnih posnetkov
+    zgladimo posebej, sicer bi se NaN razširil na vse posnetke za njim. Kos, krajši od okna,
+    ostane nezglajen.
+    """
+    smooth = all_angles.copy()
     if window < 3:
-        return all_angles.copy()
-    unwrapped = np.unwrap(all_angles, axis=0)  # unwrap: brez skokov čez ±pi
-    return savgol_filter(unwrapped, window, 2, axis=0)
+        return smooth
+    valid = ~np.isnan(all_angles[:, 0])
+    for start, end in valid_runs(valid):
+        if end - start < window:
+            continue
+        unwrapped = np.unwrap(all_angles[start:end], axis=0)  # unwrap: brez skokov čez ±pi
+        smooth[start:end] = savgol_filter(unwrapped, window, 2, axis=0)
+    return smooth
 
 
 def lab_angles(image_angles, calibration):
@@ -438,11 +486,11 @@ def contact_end(line_px, half_width, calibration):
     """Vrne lok (px) konca stika s tlemi: najbolj oddaljena točka od korena, ki je še na tleh.
 
     Točka je na tleh, ko je središčnica največ h + CONTACT_TOLERANCE_PX nad tlemi (koren je na tleh).
+    Višina je merjena pravokotno na tla (y v mm iz px_to_mm, upošteva nagib tal), nazaj v px.
     Prvih 20 % dolžine ne štejemo, ker je koren vedno ob tleh.
     Vrne nan, če se lamela tal ne dotika.
     """
-    root_y = line_px[0, 1]
-    height_above_root = root_y - line_px[:, 1]  # y slike kaže dol
+    height_above_root = px_to_mm(line_px, calibration)[:, 1] * calibration["px_per_mm"]
     on_floor = height_above_root <= half_width + CONTACT_TOLERANCE_PX
     steps = np.hypot(np.diff(line_px[:, 0]), np.diff(line_px[:, 1]))
     arc = np.concatenate([[0.0], np.cumsum(steps)])
@@ -600,7 +648,7 @@ def main():
         writer = csv.writer(handle)
         writer.writerow(columns)
         for index in range(frame_count):
-            if np.isnan(fit["rms"][index]):
+            if np.isnan(smooth_angles[index, 0]):
                 writer.writerow([frame_numbers[index], f"{time_s[index] * 1000:.4f}"] + [""] * 12 + [0, "no_mask"])
                 flagged += 1
                 continue

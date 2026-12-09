@@ -4,6 +4,7 @@ Uporaba:
     .venv/bin/python scripts/centerline.py CCW_snap1 [--points 50]
 
 Potrebuje analysis/<seja>/sam2_labels.npz in calibration.json (scripts/calibrate.py).
+Koren po dogovoru v1 (pol debeline nad tlemi): `calibrate.py --v1-root`.
 
 Postopek za vsak posnetek:
 1. Maska roba (oznaka 1), samo največji povezani kos, luknje zapolnjene.

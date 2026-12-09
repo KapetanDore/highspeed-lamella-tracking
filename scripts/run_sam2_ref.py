@@ -28,6 +28,7 @@ from common import (  # pred torch
     MemoryGuard,
     analysis_dir,
     load_frame_range,
+    short_name,
     torch_device,
 )
 
@@ -45,22 +46,23 @@ PROBE_FRAMES = 8  # število posnetkov v predhodnem prehodu za oceno premika
 
 
 def direction(session):
-    """Vrne smer vrtenja seje: 'CCW' ali 'CW' (iz začetka imena)."""
-    if session.startswith("CCW"):
+    """Vrne smer vrtenja seje: 'CCW' ali 'CW' (iz začetka kratkega imena, npr. 'CCW_snap1')."""
+    if short_name(session).startswith("CCW"):
         return "CCW"
     return "CW"
 
 
-def reference_root(ref_session):
-    """Vrne koren referenčne seje (x, y) px: iz calibration_fit2.json ali iz njenih mask."""
-    calibration_path = analysis_dir(ref_session) / "calibration_fit2.json"
-    if calibration_path.exists():
-        return json.loads(calibration_path.read_text())["root_xy_px"]
-    labels = np.load(analysis_dir(ref_session) / "sam2_labels.npz")["labels"]
+def reference_root(ref_labels):
+    """Vrne koren referenčne seje (x, y) px: dno stoječe lamele v njenih maskah (T, H, W).
+
+    Vedno iz mask, z istim postopkom kot pri cilju (estimate_shift), da se korena zagotovo ujemata.
+    """
     masks = []
-    for frame_labels in labels:
+    for frame_labels in ref_labels:
         masks.append(clean_mask(frame_labels == EDGE_LABEL))
     root_xy, _, _ = find_base_root(masks)
+    if root_xy is None:
+        sys.exit("V referenčni seji lamela nikjer ne stoji; korena reference ni mogoče določiti")
     return root_xy
 
 
@@ -71,13 +73,18 @@ def load_references(ref_session, ref_frames, mirror):
     """
     ref_dir = analysis_dir(ref_session)
     labels_file = np.load(ref_dir / "sam2_labels.npz")
+    all_labels = labels_file["labels"]
     ref_first = int(labels_file["first_frame"])
-    root_xy = list(reference_root(ref_session))
+    ref_last = ref_first + len(all_labels) - 1
+    root_xy = list(reference_root(all_labels))
     images = []
     labels = []
     for frame in ref_frames:
+        # Brez te preverbe bi negativen indeks tiho vzel masko drugega posnetka.
+        if frame < ref_first or frame > ref_last:
+            sys.exit(f"Referenčni posnetek {frame} ni v maskah {ref_session} ({ref_first} do {ref_last})")
         image = np.array(Image.open(ref_dir / "jpg" / f"{frame:05d}.jpg"))
-        frame_labels = labels_file["labels"][frame - ref_first]
+        frame_labels = all_labels[frame - ref_first]
         if mirror:
             image = image[:, ::-1]  # [:, ::-1] obrne vrstni red stolpcev = zrcaljenje levo-desno
             frame_labels = frame_labels[:, ::-1]
@@ -180,8 +187,10 @@ def main():
     parser.add_argument("--out", default="sam2_labels.npz")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
+    session = short_name(args.session)  # dolgo ime mape -> kratko, npr. 'CCW_sweep1'
+    ref_session = short_name(args.ref)
 
-    out_path = analysis_dir(args.session) / args.out
+    out_path = analysis_dir(session) / args.out
     if out_path.exists() and not args.overwrite:
         sys.exit(f"{out_path} že obstaja; izberi drug --out ali dodaj --overwrite")
 
@@ -191,11 +200,11 @@ def main():
         first = args.range[0]
     if len(args.range) > 1:
         last = args.range[1]
-    frames, first, last = load_frame_range(args.session, first, last)
+    frames, first, last = load_frame_range(session, first, last)
     height, width = frames.shape[1:]
 
-    mirror = direction(args.session) != direction(args.ref)
-    images, labels, ref_root = load_references(args.ref, args.ref_frames, mirror)
+    mirror = direction(session) != direction(ref_session)
+    images, labels, ref_root = load_references(ref_session, args.ref_frames, mirror)
 
     config, checkpoint = MODEL_FILES[args.model]
     predictor = build_sam2_video_predictor(config, str(checkpoint), device=torch_device())
@@ -222,14 +231,14 @@ def main():
         first_frame=first,
         objects=json.dumps(OBJECTS),
         model=args.model,
-        ref_session=args.ref,
+        ref_session=ref_session,
         ref_frames=np.array(args.ref_frames),
         mirror=mirror,
         shift=np.array(shift),
         shift_source=shift_source,
     )
     edge_pixels = (result == EDGE_LABEL).sum(axis=(1, 2))  # pikslov roba na posnetek
-    print(f"{args.session}: {len(frames)} posnetkov v {time.time() - start:.0f} s -> {out_path.name}; "
+    print(f"{session}: {len(frames)} posnetkov v {time.time() - start:.0f} s -> {out_path.name}; "
           f"pikslov roba min/mediana/max = {edge_pixels.min()}/{int(np.median(edge_pixels))}/{edge_pixels.max()}")
     if target_root is not None:
         print(f"koren cilja iz predhodnega prehoda: ({target_root[0]:.1f}, {target_root[1]:.1f}) px")

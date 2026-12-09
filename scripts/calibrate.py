@@ -1,20 +1,19 @@
 """Kalibracija seje: čas, koren, tla, merilo in zrcaljenje -> analysis/<seja>/calibration.json.
 
 Uporaba:
-    .venv/bin/python scripts/calibrate.py CCW_snap1 [--px-per-mm 60]
+    .venv/bin/python scripts/calibrate.py CCW_snap1 [--px-per-mm 60] [--v1-root]
 
-Čas je iz metapodatkov kamere (.cihx). Koren in tla sta iz klikov v prompts.json
-(plasti `root` in `floor`), če obstajata. Če ne, se koren oceni iz CoTrackerja
-(točka, ki se najmanj premika), tla pa so vodoravna skozi koren. Vir je zapisan v
-`root_source` in `floor_source`, da se vidi, kaj je ocena.
+Čas je iz metapodatkov kamere (.cihx). Tla so iz klikov `floor` v prompts.json, sicer vodoravna.
 
-Seja brez klikov in brez CoTrackerja (npr. maske iz run_sam2_ref.py): koren je dno stoječe
-lamele v maskah SAM 2 (kot v refine2.py), tla vodoravna.
+Koren je točka, kjer je lamela pritrjena na tla (dogovor `root_convention` = "floor_contact",
+enako kot v refine2.py). Vrstni red virov:
+1. dno stoječe lamele v maskah SAM 2 (sredina traku 10 do 30 px nad dnom maske, dno maske),
+2. kliki `root`: x = mediana klikov, y = tla pod tem x (če ni klikov `floor`, mediana klikov),
+3. CoTracker: točka, ki se najmanj premika (groba ocena).
+Vir je zapisan v `root_source` in `floor_source`, da se vidi, kaj je ocena.
 
-Kliki `root` označijo, kje se lamela dotakne tal (lahko jih je več, na različnih posnetkih).
-Središčnica pa teče po sredini debeline, ki je pri ležeči lameli pol debeline nad tlemi.
-Zato je koren za model: x = mediana klikov, y = tla pod tem x minus polovica debeline traku
-(izmerjena iz mask SAM 2). Pri tem so potrebna tudi tla (`floor`).
+`--v1-root` vrne stari dogovor iz v1 (centerline.py, refine.py, 8. 12.): koren pol debeline
+traku nad tlemi (`root_convention` = "midline_above_floor"), x iz klikov `root`.
 """
 
 import argparse
@@ -133,11 +132,47 @@ def floor_angle_from_prompts(prompts):
     return math.atan2(y2 - y1, x2 - x1)
 
 
+def root_v1(prompts, root_click_xy, session):
+    """Koren po starem dogovoru v1: x = mediana klikov `root`, y = tla minus polovica debeline.
+
+    Vrne (koren (x, y) px ali None, vir, polovica debeline px ali None).
+    """
+    if root_click_xy is None:
+        return None, "", None
+    half_width = edge_half_width_px(session)
+    floor_y = floor_y_at(prompts, root_click_xy[0])
+    if floor_y is None or half_width is None:
+        # Brez tal ali mask: koren kar na mediani klikov.
+        return root_click_xy, "clicked_median", half_width
+    root_xy = [root_click_xy[0], floor_y - half_width]  # y slike kaže dol, zato minus
+    return root_xy, "clicked_x_median_y_floor_minus_half_width", half_width
+
+
+def root_at_floor(prompts, root_click_xy, session):
+    """Koren na tleh (dogovor v2): stoječe maske, sicer kliki `root` na tleh, sicer CoTracker.
+
+    Vrne (koren (x, y) px ali None, vir).
+    """
+    root_xy = root_from_standing_masks(session)
+    if root_xy is not None:
+        return root_xy, "estimated_base_of_standing_strip"
+    if root_click_xy is not None:
+        floor_y = floor_y_at(prompts, root_click_xy[0])
+        if floor_y is None:
+            return root_click_xy, "clicked_median"
+        return [root_click_xy[0], floor_y], "clicked_x_median_y_floor"
+    root_xy = root_from_cotracker(session)
+    if root_xy is not None:
+        return root_xy, "estimated_cotracker_still_point"
+    return None, ""
+
+
 def main():
     """Prebere argumente, zbere kalibracijo in jo zapiše v calibration.json."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("session")
     parser.add_argument("--px-per-mm", type=float, default=DEFAULT_PX_PER_MM)
+    parser.add_argument("--v1-root", action="store_true", help="koren pol debeline nad tlemi (v1)")
     args = parser.parse_args()
     session = common.short_name(args.session)
 
@@ -151,27 +186,18 @@ def main():
         prompts = common.load_prompts(session)
 
     root_click_xy, root_click_spread = root_clicks_median(prompts)
-    root_xy = None
-    root_source = ""
     half_width = None
-    if root_click_xy is not None:
-        half_width = edge_half_width_px(session)
-        floor_y = floor_y_at(prompts, root_click_xy[0])
-        if floor_y is None or half_width is None:
-            # Brez tal ali mask: koren kar na mediani klikov.
-            root_xy = root_click_xy
-            root_source = "clicked_median"
-        else:
-            root_xy = [root_click_xy[0], floor_y - half_width]  # y slike kaže dol, zato minus
-            root_source = "clicked_x_median_y_floor_minus_half_width"
-    if root_xy is None:
-        root_xy = root_from_cotracker(session)
-        root_source = "estimated_cotracker_still_point"
-    if root_xy is None:
-        root_xy = root_from_standing_masks(session)
-        root_source = "estimated_base_of_standing_strip"
-    if root_xy is None:
-        raise SystemExit("Ni korena: klikni plast `root` v click_prompts.py ali poženi run_sam2.py.")
+    if args.v1_root:
+        root_convention = "midline_above_floor"
+        root_xy, root_source, half_width = root_v1(prompts, root_click_xy, session)
+        if root_xy is None:
+            raise SystemExit("--v1-root potrebuje klike `root` (click_prompts.py).")
+    else:
+        root_convention = "floor_contact"
+        root_xy, root_source = root_at_floor(prompts, root_click_xy, session)
+        if root_xy is None:
+            raise SystemExit("Ni korena: poženi run_sam2.py ali run_sam2_ref.py (maske) "
+                             "ali klikni plast `root` v click_prompts.py.")
 
     floor_angle = floor_angle_from_prompts(prompts)
     floor_source = "clicked"
@@ -190,6 +216,7 @@ def main():
         "seconds_per_frame": skip_frame / record_rate,
         "root_xy_px": root_xy,
         "root_source": root_source,
+        "root_convention": root_convention,
         "root_click_median_xy_px": root_click_xy,
         "root_click_spread_px": root_click_spread,
         "edge_half_width_px": half_width,
@@ -203,10 +230,12 @@ def main():
     out_path.write_text(json.dumps(calibration, indent=1))
 
     print(f"{session}: {record_rate} fps, skipFrame {skip_frame}, startFrame {start_frame}")
-    print(f"koren: ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px [{root_source}]")
+    print(f"koren: ({root_xy[0]:.1f}, {root_xy[1]:.1f}) px [{root_source}, {root_convention}]")
     if root_click_xy is not None:
         print(f"  kliki root: mediana ({root_click_xy[0]:.1f}, {root_click_xy[1]:.1f}) px, "
-              f"razpon {root_click_spread:.1f} px; polovica debeline {half_width:.1f} px")
+              f"razpon {root_click_spread:.1f} px")
+    if half_width is not None:
+        print(f"  polovica debeline {half_width:.1f} px")
     print(f"tla: {math.degrees(floor_angle):.2f} deg [{floor_source}]")
     print(f"merilo: {args.px_per_mm} px/mm, zrcaljenje x: {mirror_x}")
     print(f"-> {out_path}")

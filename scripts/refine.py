@@ -4,6 +4,7 @@ Uporaba:
     .venv/bin/python scripts/refine.py CCW_snap1 [--points 50] [--knots 8] [--time-window 5]
 
 Potrebuje analysis/<seja>/sam2_labels.npz in calibration.json.
+Koren po dogovoru v1 (pol debeline nad tlemi): `calibrate.py --v1-root`.
 
 Model: sprednji rob je trak konstantne dolžine L in debeline 2h, vpet v koren.
 Obliko opiše kot smeri phi(s) v K vozliščih vzdolž loka (gladek zlepek med njimi).
