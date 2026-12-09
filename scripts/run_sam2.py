@@ -37,6 +37,7 @@ MODEL_FILES = {  # ime -> (konfiguracija v paketu sam2, checkpoint)
     "small": ("configs/sam2.1/sam2.1_hiera_s.yaml", MODELS / "sam2.1_hiera_small.pt"),
 }
 OBJECTS = {1: "edge", 2: "face"}  # id objekta SAM 2 -> ime plasti s kliki
+BACKGROUND_ID = 0  # kliki plasti `bg` (drobir, ozadje) so negativni za vse objekte
 # Povprečje in standardni odklon ImageNet po kanalih RGB, oblika (3, 1, 1) za razširitev čez sliko.
 IMG_MEAN = torch.tensor([0.485, 0.456, 0.406])[:, None, None]
 IMG_STD = torch.tensor([0.229, 0.224, 0.225])[:, None, None]
@@ -68,12 +69,14 @@ class LazyFrames:
 
 
 def collect_clicks(prompts: dict, first: int, last: int) -> dict:
-    """Združi klike edge in face v posnetkih od first do last po posnetku in objektu.
+    """Združi klike edge, face in bg v posnetkih od first do last po posnetku in objektu.
 
-    Vrne {indeks posnetka glede na `first`: {id objekta: [(x, y), ...]}}.
+    Vrne {indeks posnetka glede na `first`: {id objekta: [(x, y), ...]}}; bg ima id BACKGROUND_ID.
     """
+    layers = dict(OBJECTS)
+    layers[BACKGROUND_ID] = "bg"
     clicks = {}
-    for obj_id, name in OBJECTS.items():
+    for obj_id, name in layers.items():
         for t, x, y in prompts.get(name, []):
             if first <= t <= last:
                 frame_clicks = clicks.setdefault(t - first, {})
@@ -137,7 +140,10 @@ def main(session: str, first: int | None = None, last: int | None = None,
         for t in sorted(clicks):
             frame_clicks = clicks[t]
             for obj_id in OBJECTS:
-                if not frame_clicks.get(obj_id, []):
+                has_own_clicks = len(frame_clicks.get(obj_id, [])) > 0
+                has_background_clicks = len(frame_clicks.get(BACKGROUND_ID, [])) > 0
+                # Objekt dobi klike na tem posnetku, če ima svoje ali če je tu kliknjeno ozadje.
+                if not has_own_clicks and not has_background_clicks:
                     continue
                 points, labels = click_points_and_labels(frame_clicks, obj_id)
                 predictor.add_new_points_or_box(

@@ -6,6 +6,9 @@ Plasti (točke v napari so (t, y, x)):
   track - točke vzdolž sprednjega roba (poizvedbe za CoTracker); lahko so na več posnetkih,
           na vsakem z enakim številom točk in v isti smeri (koren->konica ali
           konica->koren)
+  bg    - kliki na drobir ali ozadje, ki ga SAM 2 ne sme dati ne robu ne ploskvi (negativni)
+  root  - en klik: koren lamele (vpetje), na sredini debeline roba, za calibrate.py
+  floor - dva klika na črto tal, levo in desno, za calibrate.py (naklon tal)
 
 Napis na sliki pokaže, koliko točk track ima trenutni posnetek in koliko jih še manjka;
 vsaka točka track ima oznako s svojim zaporedjem na svojem posnetku.
@@ -23,7 +26,15 @@ from common import analysis_dir, load_jpgs
 import napari
 import numpy as np
 
-LAYERS = {"edge": "yellow", "face": "dodgerblue", "track": "red"}  # ime plasti -> barva
+# ime plasti -> barva
+LAYERS = {
+    "edge": "yellow",
+    "face": "dodgerblue",
+    "track": "red",
+    "bg": "gray",
+    "root": "white",
+    "floor": "lime",
+}
 
 
 def track_status(track_frames: np.ndarray, current: int, n_points: int | None) -> str:

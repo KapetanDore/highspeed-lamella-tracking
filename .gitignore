@@ -30,3 +30,6 @@ TODO.md
 
 # Linked notebooks are generated from the Jupytext .py files
 analysis_py/**/*.ipynb
+
+# VS Code (lokalne nastavitve)
+.vscode/
