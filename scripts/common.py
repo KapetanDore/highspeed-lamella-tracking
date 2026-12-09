@@ -98,7 +98,10 @@ def run_step(script: str, arguments: list) -> int:
 
 
 def open_file(path: Path):
-    # Odpre datoteko s privzetim programom sistema (gif, png, mp4).
+    # Odpre datoteko s privzetim programom sistema (gif, png, mp4); brez terminala samo izpiše pot.
+    if not is_interactive():
+        print(f"see {path}")
+        return
     if sys.platform.startswith("win"):
         os.startfile(str(path))  # samo na Windows
     elif sys.platform == "darwin":
