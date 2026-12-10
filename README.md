@@ -2,7 +2,7 @@
 
 ## 1. Inštalacija
 
-### Windows brez NVIDIA kartice (samo CPU)
+### Windows (samo CPU)
 
 Rabis:
 
@@ -20,7 +20,7 @@ $env:SAM2_BUILD_CUDA = "0"
 pip install -r requirements.txt
 ```
 
-Skripte same izberejo CPU. Počasnejši je samo SAM 2: nekaj sekund na posnetek, za aktivni del seje 10 do 20 minut.
+Brez CUDA traja analiza za del kjer se premika priblizno 20min na sejo posnetka.
 
 ### macOS / Linux
 
