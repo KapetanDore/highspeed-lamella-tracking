@@ -50,7 +50,8 @@ straightair.json
 # Default output folder
 outputs/
 
-# Gregor's own material, not part of the tool for colleagues (analysis_py/ is in git since 10. 12. 2026)
+# Gregor's own material, not part of the tool for colleagues
+analysis_py/
 predstavitev/
 razlaga_modela.md
 log.txt

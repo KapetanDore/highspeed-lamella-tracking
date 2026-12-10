@@ -139,7 +139,5 @@ Seje `h5_w1_air_0-5Hz{CW,CCW}_{snap,sweep}{1..4}` (9000 fps, magnet 0,5 Hz), obd
 `refine2.py` s prosto dolžino. Merilo je približno (60 px/mm), tla privzeta vodoravna.
 
 - `analysis/<seja>/`: `<seja>_frames_fit2.csv`, `<seja>_centerlines_fit2.npz`, `<seja>_calibration_fit2.json`.
-- `analysis_py/01_koti_konica/`: analiza (Jupytext `.py`) s tabelo dogodkov in grafi (kot tetive in konice, pot
-  konice, CW proti CCW, navidezna dolžina L(t)).
 - Videi in gifi vseh sej (`<seja>_overlay_fit2.mp4/.gif`) so zaradi velikosti v GitHub Release
   [`results-2026-12-10`](https://github.com/kuncgregor/highspeed-lamella-tracking/releases/tag/results-2026-12-10).
