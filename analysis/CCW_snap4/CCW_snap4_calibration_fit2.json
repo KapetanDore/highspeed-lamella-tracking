@@ -1,0 +1,28 @@
+{
+ "session": "CCW_snap4",
+ "record_rate_fps": 9000,
+ "skip_frame": 1,
+ "start_frame": -9473,
+ "seconds_per_frame": 0.00011111111111111112,
+ "timing_source": "cihx",
+ "root_xy_px": [
+  242.5,
+  266.5
+ ],
+ "root_source": "base_of_standing_strip (135 frames)",
+ "root_convention": "floor_contact",
+ "root_click_median_xy_px": null,
+ "root_click_spread_px": null,
+ "edge_half_width_px": null,
+ "floor_angle_rad": 0.0,
+ "floor_source": "assumed_horizontal",
+ "px_per_mm": 60.0,
+ "px_per_mm_source": "approximate_from_memory",
+ "mirror_x": true,
+ "mirror_source": "masks (39 lying frames, 100% agree)",
+ "root_v1_xy_px": [
+  242.5,
+  266.5
+ ],
+ "base_half_width_px": 17.5
+}
