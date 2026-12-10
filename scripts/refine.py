@@ -1,4 +1,4 @@
-# Model traku v1 (koren pol debeline nad tlemi) -> centerlines_fit.npz, frames_fit.csv.
+# Model traku v1 (koren pol debeline nad tlemi) -> <seja>_centerlines_fit.npz, <seja>_frames_fit.csv.
 # Uporaba: python scripts/refine.py SEJA [--knots 8] [--time-window 5]   (koren v1: calibrate.py --v1-root)
 
 import argparse
@@ -151,10 +151,9 @@ def main():
     parser.add_argument("--time-window", type=int, default=5, help="liho število posnetkov, 1 = brez glajenja")
     args = parser.parse_args()
     session = common.short_name(args.session)
-    out_dir = common.analysis_dir(session)
-
-    calibration = json.loads((out_dir / "calibration.json").read_text(encoding="utf-8"))
-    sam2 = np.load(out_dir / "sam2_labels.npz")
+    calibration_path = common.session_file(session, "calibration.json")
+    calibration = json.loads(calibration_path.read_text(encoding="utf-8"))
+    sam2 = np.load(common.session_file(session, "sam2_labels.npz"))
     labels = sam2["labels"]
     first_frame = int(sam2["first_frame"])
     frame_count = len(labels)
@@ -205,8 +204,9 @@ def main():
     frame_numbers = first_frame + np.arange(frame_count)
     time_s = frame_numbers * calibration["seconds_per_frame"]
     px_per_mm = calibration["px_per_mm"]
+    npz_path = common.session_file(session, "centerlines_fit.npz")
     np.savez_compressed(
-        out_dir / "centerlines_fit.npz",
+        npz_path,
         frame=frame_numbers,
         t_s=time_s,
         xy_px=lines_px,
@@ -219,7 +219,7 @@ def main():
         L_pass1_mm=lengths / px_per_mm,
     )
 
-    csv_path = out_dir / "frames_fit.csv"
+    csv_path = common.session_file(session, "frames_fit.csv")
     columns = [
         "frame", "t_ms", "tip_x_mm", "tip_y_mm", "tip_x_px", "tip_y_px",
         "theta_chord_deg", "theta_tip_deg", "fit_rms_px", "qc_ok", "qc_note",
@@ -257,7 +257,7 @@ def main():
     print(f"debelina 2h = {2 * half_width / px_per_mm:.3f} mm ({2 * half_width:.1f} px)")
     print(f"odstopanje bokov od maske: mediana {np.nanmedian(rms_values):.2f} px, največ {np.nanmax(rms_values):.2f} px")
     print(f"QC: {flagged} posnetkov označenih (poor_fit > {QC_RMS_PX} px ali no_mask)")
-    print(f"-> {out_dir / 'centerlines_fit.npz'}, {csv_path}")
+    print(f"-> {npz_path}, {csv_path}")
 
 
 if __name__ == "__main__":

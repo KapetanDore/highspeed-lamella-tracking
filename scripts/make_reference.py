@@ -27,7 +27,7 @@ FACE_LABEL = 2
 
 def session_lies_left(session):
     # Vrne True/False, ali ležeča lamela leži levo od korena, ali None, če ni znano.
-    calibration_path = common.analysis_dir(session) / "calibration.json"
+    calibration_path = common.session_file(session, "calibration.json")
     if calibration_path.exists():
         return bool(json.loads(calibration_path.read_text(encoding="utf-8"))["mirror_x"])
     name = common.short_name(session)
@@ -39,9 +39,9 @@ def session_lies_left(session):
 
 
 def references_from_session(session, frames):
-    # Prebere reference iz obdelane seje (jpg/ in sam2_labels.npz). Vrne slovar kot paket.
+    # Prebere reference iz obdelane seje (jpg/ in <seja>_sam2_labels.npz). Vrne slovar kot paket.
     out_dir = common.analysis_dir(session)
-    labels_path = out_dir / "sam2_labels.npz"
+    labels_path = common.session_file(session, "sam2_labels.npz")
     if not labels_path.exists():
         sys.exit(f"No masks for reference session {session}: {labels_path}")
     labels_file = np.load(labels_path)
@@ -66,7 +66,7 @@ def references_from_session(session, frames):
         labels.append(all_labels[frame - first])
 
     prompts = ""
-    prompts_path = out_dir / "prompts.json"
+    prompts_path = common.session_file(session, "prompts.json")
     if prompts_path.exists():
         prompts = prompts_path.read_text(encoding="utf-8")
     return {

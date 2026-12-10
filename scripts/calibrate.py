@@ -1,4 +1,4 @@
-# Kalibracija seje: čas (.cihx), koren, tla, merilo px/mm, zrcaljenje -> calibration.json.
+# Kalibracija seje: čas (.cihx), koren, tla, merilo px/mm, zrcaljenje -> <seja>_calibration.json.
 # Uporaba: python scripts/calibrate.py SEJA [--px-per-mm 60] [--mirror auto|yes|no] [--v1-root]
 # Koren: dno stoječe lamele v maskah, sicer kliki `root` na tleh, sicer CoTracker. Kar manjka, vpraša.
 
@@ -75,7 +75,7 @@ def floor_y_at(prompts, x_value):
 def edge_half_width_px(session):
     # Vrne polovico debeline traku sprednjega roba v px: mediana po posnetkih največje razdalje od
     # notranjosti maske do njenega roba. None, če mask še ni.
-    labels_path = common.analysis_dir(session) / "sam2_labels.npz"
+    labels_path = common.session_file(session, "sam2_labels.npz")
     if not labels_path.exists():
         return None
     labels = np.load(labels_path)["labels"]
@@ -91,7 +91,7 @@ def edge_half_width_px(session):
 
 def root_from_cotracker(session):
     # Oceni koren kot mediano CoTracker točke, ki se v seji najmanj premika.
-    cotracker_path = common.analysis_dir(session) / "cotracker.npz"
+    cotracker_path = common.session_file(session, "cotracker.npz")
     if not cotracker_path.exists():
         return None
     tracks = np.load(cotracker_path)["tracks"]  # (T, N, 2) kot (x, y) px
@@ -103,8 +103,8 @@ def root_from_cotracker(session):
 
 
 def load_edge_masks(session):
-    # Vrne seznam očiščenih mask roba iz sam2_labels.npz (None za prazne posnetke) ali None, če datoteke ni.
-    labels_path = common.analysis_dir(session) / "sam2_labels.npz"
+    # Vrne seznam očiščenih mask roba iz <seja>_sam2_labels.npz (None za prazne posnetke) ali None, če datoteke ni.
+    labels_path = common.session_file(session, "sam2_labels.npz")
     if not labels_path.exists():
         return None
     from centerline import EDGE_LABEL, clean_mask  # uvoz tu, ker je potreben le za oceno iz mask
@@ -230,8 +230,8 @@ def root_at_floor(prompts, root_click_xy, session, masks):
 
 
 def main():
-    # Prebere argumente, zbere kalibracijo in jo zapiše v calibration.json.
-    parser = argparse.ArgumentParser(description="Calibration: time, root, floor, scale, mirroring -> calibration.json")
+    # Prebere argumente, zbere kalibracijo in jo zapiše v <seja>_calibration.json.
+    parser = argparse.ArgumentParser(description="Calibration: time, root, floor, scale, mirroring -> <session>_calibration.json")
     parser.add_argument("session")
     parser.add_argument("--px-per-mm", type=float, default=None,
                         help=f"scale; default: ask (Enter = {DEFAULT_PX_PER_MM}, approximate)")
@@ -255,7 +255,7 @@ def main():
             px_per_mm = float(answer)
             px_per_mm_source = "asked"
 
-    prompts_path = common.analysis_dir(session) / "prompts.json"
+    prompts_path = common.session_file(session, "prompts.json")
     prompts = {}
     if prompts_path.exists():
         prompts = common.load_prompts(session)
@@ -311,7 +311,7 @@ def main():
         "mirror_x": mirror_x,
         "mirror_source": mirror_source,
     }
-    out_path = common.analysis_dir(session) / "calibration.json"
+    out_path = common.session_file(session, "calibration.json")
     out_path.write_text(json.dumps(calibration, indent=1), encoding="utf-8")
 
     print(f"{session}: {record_rate} fps, skipFrame {skip_frame}, startFrame {start_frame} [{timing_source}]")

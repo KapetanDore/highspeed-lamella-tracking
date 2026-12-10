@@ -1,4 +1,5 @@
-# Video za pregled: kamera z masko in modelom, oblika v mm, kot konice v času -> overlay*.mp4, .gif.
+# Video za pregled: kamera z masko in modelom, oblika v mm, kot konice in navidezna dolžina L(t) v času
+# -> <seja>_overlay[_<oznaka>].mp4, .gif (npr. CW_snap2_overlay_fit2.gif), da ime pove sejo.
 # Uporaba: python scripts/overlay.py SEJA [--tag fit2 | --fit] [--fps 20] [--gif-width 960]
 
 import argparse
@@ -106,11 +107,37 @@ def draw_angles(ax, times_ms, tip_deg, index, label="tip angle (last 20 %)"):
     ax.set_title("angle in time (90° = vertical)", fontsize=10)
 
 
+def draw_length(ax, times_ms, length_mm, reference_mm, index):
+    # Nariše navidezno dolžino L(t) v % glede na L pokončne lamele, trenutno vrednost in vrh raztezka.
+    relative = (length_mm / reference_mm - 1) * 100
+    peak_index = int(np.nanargmax(relative))
+    ax.plot(times_ms, relative, color="0.8", lw=1)
+    ax.plot(times_ms[: index + 1], relative[: index + 1], color="#257de0", lw=1.6)
+    ax.plot(times_ms[peak_index], relative[peak_index], "v", color="#c0392b", ms=6)
+    ax.annotate(f"max {relative[peak_index]:+.1f} % at {times_ms[peak_index]:.1f} ms",
+                (times_ms[peak_index], relative[peak_index]), textcoords="offset points", xytext=(5, 4),
+                fontsize=7, color="#c0392b")
+    ax.axhline(0, color="0.4", lw=0.8, ls="--")
+    ax.axvline(times_ms[index], color="black", lw=0.8)
+    ax.set_xlabel("t [ms]")
+    ax.set_ylabel("L / L standing - 1 [%]")
+    low = min(-1.0, np.nanmin(relative) - 0.5)
+    high = max(1.0, np.nanmax(relative) + 1.0)
+    ax.set_ylim(low, high)
+    ax.grid(alpha=0.3)
+    ax.set_title(f"apparent length: L = {length_mm[index]:.3f} mm ({relative[index]:+.1f} %)", fontsize=10)
+
+
 def figure_to_array(fig):
     # Vrne narisano sliko kot tabelo (H, W, 3) uint8.
     fig.canvas.draw()
     rgba = np.asarray(fig.canvas.buffer_rgba())
     return rgba[:, :, :3].copy()
+
+
+def output_stem(session, suffix):
+    # Vrne ime izhoda brez končnice, npr. 'CW_snap2_overlay_fit2' (seja + overlay + oznaka).
+    return f"{session}_overlay{suffix}"
 
 
 def make_gif(mp4_path, gif_path, width, fps):
@@ -135,14 +162,12 @@ def main():
     parser = argparse.ArgumentParser(description="Overlay video: camera + mask + model, shape in mm, tip angle")
     parser.add_argument("session")
     parser.add_argument("--fit", action="store_true", help="use the v1 model from refine.py")
-    parser.add_argument("--tag", default=None, help="e.g. fit2: model from refine2.py (centerlines_fit2.npz)")
+    parser.add_argument("--tag", default=None, help="e.g. fit2: model from refine2.py (<session>_centerlines_fit2.npz)")
     parser.add_argument("--fps", type=int, default=20)
     parser.add_argument("--gif-width", type=int, default=960)
     args = parser.parse_args()
     session = common.short_name(args.session)
-    out_dir = common.analysis_dir(session)
-
-    labels = np.load(out_dir / "sam2_labels.npz")["labels"]
+    labels = np.load(common.session_file(session, "sam2_labels.npz"))["labels"]
     # Imena vhodov in izhodov: v1 (centerline.py), model (refine.py) ali model z oznako (refine2.py).
     suffix = ""
     if args.fit:
@@ -152,8 +177,8 @@ def main():
         suffix = f"_{args.tag}"
         args.fit = True  # model z oznako ima obris traku kot --fit
         calibration_name = f"calibration_{args.tag}.json"  # koren modela v2
-    calibration = json.loads((out_dir / calibration_name).read_text(encoding="utf-8"))
-    centerlines = np.load(out_dir / f"centerlines{suffix}.npz")
+    calibration = json.loads(common.session_file(session, calibration_name).read_text(encoding="utf-8"))
+    centerlines = np.load(common.session_file(session, f"centerlines{suffix}.npz"))
     half_width_px = None
     camera_title = "camera + SAM 2 + centerline"
     if args.fit:
@@ -165,7 +190,7 @@ def main():
     lines_px = centerlines["xy_px"]
     lines_mm = centerlines["xy_mm"]
     frame_numbers = centerlines["frame"]
-    table = read_frames_csv(out_dir / f"frames{suffix}.csv")
+    table = read_frames_csv(common.session_file(session, f"frames{suffix}.csv"))
     times_ms = table["t_ms"]
     images = common.jpg_files(session)
 
@@ -178,15 +203,30 @@ def main():
     slow_motion = args.fps * calibration["seconds_per_frame"]
     slow_motion = 1 / slow_motion
 
-    mp4_path = out_dir / f"overlay{suffix}.mp4"
+    stem = output_stem(session, suffix)
+    mp4_path = common.session_file(session, f"{stem}.mp4")
+    gif_path = common.session_file(session, f"{stem}.gif")
     # macro_block_size=1: ne spreminjaj velikosti slike na večkratnik 16.
     writer = imageio.get_writer(mp4_path, fps=args.fps, codec="libx264", quality=8, macro_block_size=1)
-    fig = plt.figure(figsize=(14, 4.8), dpi=100)
+    # Dolžina na posnetek (refine2.py od 10. 12.): desni stolpec razdelimo na kot zgoraj in dolžino spodaj.
+    show_length = "length_mm" in table
+    figure_height = 4.8
+    if show_length:
+        figure_height = 5.6
+    fig = plt.figure(figsize=(14, figure_height), dpi=100)
     with common.MemoryGuard():
         for index in range(len(frame_numbers)):
             fig.clear()
-            # Tri panele različnih širin (width_ratios).
-            ax_camera, ax_shape, ax_angle = fig.subplots(1, 3, gridspec_kw={"width_ratios": [1.1, 1.1, 1.2]})
+            # Mreža panelov različnih širin (width_ratios); kamera in oblika čez obe vrstici.
+            grid = fig.add_gridspec(2, 3, width_ratios=[1.1, 1.1, 1.2])
+            ax_camera = fig.add_subplot(grid[:, 0])
+            ax_shape = fig.add_subplot(grid[:, 1])
+            if show_length:
+                ax_angle = fig.add_subplot(grid[0, 2])
+                ax_length = fig.add_subplot(grid[1, 2])
+                draw_length(ax_length, times_ms, table["length_mm"], float(centerlines["L_mm"]), index)
+            else:
+                ax_angle = fig.add_subplot(grid[:, 2])
             frame = int(frame_numbers[index])
             image = imageio.imread(images[frame])
             draw_camera(ax_camera, image, labels[index], lines_px[index], lines_px[: index + 1, -1],
@@ -199,12 +239,13 @@ def main():
                 f"(slowed down ~{slow_motion:.0f}×, scale ≈ {calibration['px_per_mm']:.0f} px/mm)",
                 fontsize=11,
             )
+            # Ime datoteke levo zgoraj, da se ve, kateri video gledaš (tudi v izrezanem posnetku).
+            fig.text(0.005, 0.995, f"{stem}.mp4 / .gif", ha="left", va="top", fontsize=8, color="0.35")
             fig.tight_layout()
             writer.append_data(figure_to_array(fig))
     writer.close()
     plt.close(fig)
 
-    gif_path = out_dir / f"overlay{suffix}.gif"
     make_gif(mp4_path, gif_path, args.gif_width, min(args.fps, 15))
     print(f"{session}: {len(frame_numbers)} frames, {args.fps} fps, slowed down ~{slow_motion:.0f}×")
     print(f"-> {mp4_path}")

@@ -94,23 +94,29 @@ Odgovore shrani v `straightair.json`. `python scripts/configure.py --status` poz
 | 4   | `python scripts/check_masks.py $S`                                                                 | preveri maske                                             | ob napaki vodi skozi popravek  |
 | 5   | `python scripts/calibrate.py $S`                                                                   | čas, koren, tla, merilo, zrcaljenje                       | merilo px/mm                   |
 | 6   | `python scripts/refine2.py $S`                                                                     | model traku: konica, koti, ukrivljenost, stik s tlemi, QC |                                |
-| 7   | `python scripts/overlay.py $S --tag fit2`                                                          | video in gif za pregled                                   |                                |
+| 7   | `python scripts/overlay.py $S --tag fit2`                                                          | video in gif `<seja>_overlay_fit2.mp4/.gif`               |                                |
 | 8*  | `python scripts/make_reference.py $S --frames <leži> <dviga> <stoji> --name <ime> --note "<opis>"` | nova referenca `references/<ime>.npz`                     | opis                           |
 
 `*` = samo enkrat, ko delaš novo referenco (razdelek 5): namesto koraka 3 koraka 3a\* in 3b\*, na koncu še 8\*.
 
 Odgovori so `y` ali `n`
 
-**Rezultat:** `outputs/<seja>/frames_fit2.csv`, ena vrstica na posnetek:
+Vse datoteke seje imajo ime seje spredaj (npr. `CW_snap2_frames_fit2.csv`), da se ve, katera seja je, tudi ko
+datoteko kopiraš drugam (izjema je mapa `jpg/`, ki jo bere SAM 2).
+
+**Rezultat:** `outputs/<seja>/<seja>_frames_fit2.csv`, ena vrstica na posnetek:
 
 - čas `t_ms`;
 - konica v mm in px z negotovostjo;
 - kot tetive in kot konice;
 - največja ukrivljenost;
 - konec stika s tlemi;
-- `qc_ok` in `qc_note`.
+- dolžina lamele `length_mm` na posnetek: privzeto se L prilega na vsakem posnetku (zglajena v času, največ ±5 %),
+  zato konica sledi vrhu maske; ob hitrem dvigu se navidezna L spremeni za nekaj %. Z `--length fixed` (ali
+  `LENGTH_MODE = "fixed"` na vrhu `refine2.py`) je L ena za celo sejo;
+- `qc_ok` in `qc_note` (`poor_fit`, `tip_jump` = kot konice skoči glede na sosednje posnetke, `root_region_estimated`).
 
-Celotne središčnice (50 točk na posnetek) so v `centerlines_fit2.npz`.
+Celotne središčnice (50 točk na posnetek) so v `<seja>_centerlines_fit2.npz`.
 
 ## 4. Ko maske ne štimajo
 
@@ -126,3 +132,14 @@ Ce imas drugacno lamelo ki zgleda drugace, svetlobo ali povečavo, za katero pri
 
 1. Eno sejo obdelaš po razdelku 3 s koraki z `*`: 1, 2, 3a\*, 3b\*, 4 do 7, nato 8\*.
 2. Vse ostale seje te postavitve gredo brez klikov (razdelek 3, koraki 1 do 7). Pri koraku 3 izbereš to referenco s seznama.
+
+## 6. Rezultati 16 sej (10. 12. 2026)
+
+Seje `h5_w1_air_0-5Hz{CW,CCW}_{snap,sweep}{1..4}` (9000 fps, magnet 0,5 Hz), obdelane z referenco CCW_snap1 in
+`refine2.py` s prosto dolžino. Merilo je približno (60 px/mm), tla privzeta vodoravna.
+
+- `analysis/<seja>/`: `<seja>_frames_fit2.csv`, `<seja>_centerlines_fit2.npz`, `<seja>_calibration_fit2.json`.
+- `analysis_py/01_koti_konica/`: analiza (Jupytext `.py`) s tabelo dogodkov in grafi (kot tetive in konice, pot
+  konice, CW proti CCW, navidezna dolžina L(t)).
+- Videi in gifi vseh sej (`<seja>_overlay_fit2.mp4/.gif`) so zaradi velikosti v GitHub Release
+  [`results-2026-12-10`](https://github.com/kuncgregor/highspeed-lamella-tracking/releases/tag/results-2026-12-10).

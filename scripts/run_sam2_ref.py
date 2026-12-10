@@ -1,6 +1,6 @@
 # Maske SAM 2 brez klikov: reference (posnetki in maske) kot spomin, zrcaljene in premaknjene na koren.
 # Uporaba: python scripts/run_sam2_ref.py SEJA [first last] [--ref references/IME.npz] [--shift DX DY]
-# Brez --ref vpraša za referenco, brez razpona za aktivni del (motion.json).
+# Brez --ref vpraša za referenco, brez razpona za aktivni del (<seja>_motion.json). Izhod <seja>_sam2_labels.npz.
 
 import argparse
 import json
@@ -17,6 +17,7 @@ from common import (  # pred torch
     is_interactive,
     load_frame_range,
     open_file,
+    session_file,
     short_name,
 )
 
@@ -173,14 +174,14 @@ def main():
     parser.add_argument("--shift", type=int, nargs=2, default=None, help="DX DY px (default: estimated)")
     parser.add_argument("--model", choices=MODEL_FILES, default="tiny")
     parser.add_argument("--pause", type=float, default=0.3, help="seconds of GPU idle per frame")
-    parser.add_argument("--out", default="sam2_labels.npz")
+    parser.add_argument("--out", default="sam2_labels.npz", help="file name; the session name is added in front")
     parser.add_argument("--overwrite", action="store_true", help="overwrite --out without asking")
     parser.add_argument("--mirror", choices=["auto", "yes", "no"], default="auto",
                         help="mirror the references; auto = from CW/CCW in the names, else ask")
     args = parser.parse_args()
     session = short_name(args.session)  # dolgo ime mape -> kratko, npr. 'CCW_sweep1'
 
-    out_path = analysis_dir(session) / args.out
+    out_path = session_file(session, args.out)
     confirm_overwrite(out_path, args.overwrite)
 
     first = None

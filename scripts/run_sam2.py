@@ -1,4 +1,4 @@
-# Maske SAM 2 iz klikov (1 rob, 2 ploskev) -> sam2_labels.npz.
+# Maske SAM 2 iz klikov (1 rob, 2 ploskev) -> <seja>_sam2_labels.npz.
 # Uporaba: python scripts/run_sam2.py SEJA [first last] [--model tiny|small] [--pause 0.3] [--overwrite]
 
 import argparse
@@ -9,7 +9,6 @@ import time
 from common import (  # pred torch
     MODELS,
     MemoryGuard,
-    analysis_dir,
     ask_yes_no,
     choose_frame_range,
     confirm_overwrite,
@@ -17,6 +16,7 @@ from common import (  # pred torch
     load_prompts,
     require_checkpoint,
     run_step,
+    session_file,
     torch_device,
 )
 
@@ -107,10 +107,10 @@ def load_model(model: str):
 
 def main(session: str, first: int | None = None, last: int | None = None,
          model: str = "tiny", pause: float = 0.3, out: str = "sam2_labels.npz", overwrite: bool = False):
-    # Segmentira posnetke od first do last seje `session` in shrani oznake v analysis/<seja>/<out>.
-    out_dir = analysis_dir(session)
-    confirm_overwrite(out_dir / out, overwrite)
-    if not (out_dir / "prompts.json").exists():
+    # Segmentira posnetke od first do last seje `session` in shrani oznake v analysis/<seja>/<seja>_<out>.
+    out_path = session_file(session, out)
+    confirm_overwrite(out_path, overwrite)
+    if not session_file(session, "prompts.json").exists():
         if not ask_yes_no("No clicks for this session yet. Open the click tool now?", False):
             sys.exit("Click first: python scripts/click_prompts.py " + session)
         run_step("click_prompts.py", [session])
@@ -156,22 +156,22 @@ def main(session: str, first: int | None = None, last: int | None = None,
                 result[t] = logits_to_labels(logits, obj_ids, height, width)
                 time.sleep(pause)
 
-    np.savez_compressed(out_dir / out, labels=result, first_frame=first,
+    np.savez_compressed(out_path, labels=result, first_frame=first,
                         objects=json.dumps(OBJECTS), model=model)
     edge_pixels = (result == 1).sum(axis=(1, 2))  # pikslov roba na posnetek
-    print(f"{model}, pause {pause} s: {len(frames)} frames in {time.time() - start:.0f} s -> {out_dir / out}; "
+    print(f"{model}, pause {pause} s: {len(frames)} frames in {time.time() - start:.0f} s -> {out_path}; "
           f"edge pixels per frame min/median/max = "
           f"{edge_pixels.min()}/{int(np.median(edge_pixels))}/{edge_pixels.max()}")
     print(f"Next: python scripts/check_masks.py {session}")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="SAM 2 masks (1 front edge, 2 face) from clicks in prompts.json")
+    parser = argparse.ArgumentParser(description="SAM 2 masks (1 front edge, 2 face) from clicks in <session>_prompts.json")
     parser.add_argument("session")
     parser.add_argument("range", nargs="*", type=int, help="first last frame")
     parser.add_argument("--model", choices=MODEL_FILES, default="tiny")
     parser.add_argument("--pause", type=float, default=0.3, help="seconds of GPU idle per frame")
-    parser.add_argument("--out", default="sam2_labels.npz")
+    parser.add_argument("--out", default="sam2_labels.npz", help="file name; the session name is added in front")
     parser.add_argument("--overwrite", action="store_true", help="overwrite --out without asking")
     args = parser.parse_args()
 

@@ -1,10 +1,10 @@
-# Aktivni del seje iz razlik zaporednih posnetkov -> motion.json, checks/motion.png.
+# Aktivni del seje iz razlik zaporednih posnetkov -> <seja>_motion.json, checks/<seja>_motion.png.
 # Uporaba: python scripts/find_motion.py SEJA [min_fraction margin]
 
 import json
 import sys
 
-from common import analysis_dir, load_jpgs
+from common import load_jpgs, session_file
 
 import matplotlib
 
@@ -65,15 +65,13 @@ def save_motion_plot(path, session: str, motion: np.ndarray, threshold: float, f
 
 
 def main(session: str, min_fraction: float = DEFAULT_MIN_FRACTION, margin: int = DEFAULT_MARGIN):
-    # Poišče aktivni razpon seje `session`, shrani checks/motion.png in izpiše razpon.
+    # Poišče aktivni razpon seje `session`, shrani checks/<seja>_motion.png in izpiše razpon.
     frames = load_jpgs(session)
     motion, threshold, frame_range = motion_range(frames, min_fraction, margin)
 
-    checks_dir = analysis_dir(session) / "checks"
-    checks_dir.mkdir(exist_ok=True)
-    save_motion_plot(checks_dir / "motion.png", session, motion, threshold, frame_range)
+    save_motion_plot(session_file(session, "checks/motion.png"), session, motion, threshold, frame_range)
 
-    # motion.json: aktivni razpon za run_sam2_ref.py in run_sam2.py (privzet razpon, ko ga ne podaš).
+    # <seja>_motion.json: aktivni razpon za run_sam2_ref.py in run_sam2.py (privzet razpon, ko ga ne podaš).
     summary = {"frame_count": len(motion), "first": None, "last": None}
     if frame_range is None:
         print(f"{session}: no motion above threshold")
@@ -85,7 +83,7 @@ def main(session: str, min_fraction: float = DEFAULT_MIN_FRACTION, margin: int =
         if first == 0:
             print("  moving from the first frame (sweep): run SAM 2 on the whole session")
     print(f"Next: python scripts/run_sam2_ref.py {session}")
-    (analysis_dir(session) / "motion.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    session_file(session, "motion.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

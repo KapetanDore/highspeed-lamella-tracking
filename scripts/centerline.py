@@ -1,4 +1,4 @@
-# Središčnica v1 iz maske SAM 2 (pasovi geodetske razdalje od korena) -> centerlines.npz, frames.csv.
+# Središčnica v1 iz maske SAM 2 (pasovi geodetske razdalje od korena) -> <seja>_centerlines.npz, <seja>_frames.csv.
 # Uporaba: python scripts/centerline.py SEJA [--points 50]   (koren v1: calibrate.py --v1-root)
 
 import argparse
@@ -181,10 +181,9 @@ def main():
     parser.add_argument("--points", type=int, default=50)
     args = parser.parse_args()
     session = common.short_name(args.session)
-    out_dir = common.analysis_dir(session)
-
-    calibration = json.loads((out_dir / "calibration.json").read_text(encoding="utf-8"))
-    sam2 = np.load(out_dir / "sam2_labels.npz")
+    calibration_path = common.session_file(session, "calibration.json")
+    calibration = json.loads(calibration_path.read_text(encoding="utf-8"))
+    sam2 = np.load(common.session_file(session, "sam2_labels.npz"))
     labels = sam2["labels"]  # (T, H, W) uint8
     first_frame = int(sam2["first_frame"])
     frame_count = len(labels)
@@ -209,8 +208,9 @@ def main():
     lengths_mm = lengths_px / calibration["px_per_mm"]
     median_length = np.nanmedian(lengths_mm)
 
+    npz_path = common.session_file(session, "centerlines.npz")
     np.savez_compressed(
-        out_dir / "centerlines.npz",
+        npz_path,
         frame=frame_numbers,
         t_s=time_s,
         xy_px=centerlines_px,
@@ -218,7 +218,7 @@ def main():
         L_proj_mm=lengths_mm,
     )
 
-    csv_path = out_dir / "frames.csv"
+    csv_path = common.session_file(session, "frames.csv")
     columns = [
         "frame", "t_ms", "tip_x_mm", "tip_y_mm", "tip_x_px", "tip_y_px",
         "theta_chord_deg", "theta_tip_deg", "L_proj_mm", "qc_ok", "qc_note",
@@ -259,7 +259,7 @@ def main():
     print(f"dolžina v projekciji: mediana {median_length:.2f} mm, "
           f"{np.nanmin(lengths_mm):.2f} do {np.nanmax(lengths_mm):.2f} mm")
     print(f"QC: {bad_frames} posnetkov označenih (no_mask ali length_off > {LENGTH_TOLERANCE:.0%})")
-    print(f"-> {out_dir / 'centerlines.npz'}, {csv_path}")
+    print(f"-> {npz_path}, {csv_path}")
 
 
 if __name__ == "__main__":

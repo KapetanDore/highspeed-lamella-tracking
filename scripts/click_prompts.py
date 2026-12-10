@@ -1,4 +1,4 @@
-# Klikanje točk v napari -> prompts.json (shrani ob zaprtju okna).
+# Klikanje točk v napari -> <seja>_prompts.json (shrani ob zaprtju okna).
 # Uporaba: python scripts/click_prompts.py SEJA [n_points]
 # Plasti: edge, face (SAM 2), bg (negativni kliki), root, floor (calibrate.py), track (CoTracker).
 
@@ -6,7 +6,7 @@ import json
 import sys
 from collections import Counter
 
-from common import analysis_dir, load_jpgs
+from common import load_jpgs, session_file
 
 import napari
 import numpy as np
@@ -81,10 +81,9 @@ def napari_to_prompts(data: np.ndarray) -> list:
 
 
 def main(session: str, n_points: int | None = None):
-    # Odpre napari s shranjenimi kliki seje `session`; ob zaprtju shrani vse plasti v prompts.json.
-    out_dir = analysis_dir(session)
+    # Odpre napari s shranjenimi kliki seje `session`; ob zaprtju shrani vse plasti v <seja>_prompts.json.
     frames = load_jpgs(session)
-    prompts_path = out_dir / "prompts.json"
+    prompts_path = session_file(session, "prompts.json")
     if prompts_path.exists():
         saved = json.loads(prompts_path.read_text(encoding="utf-8"))
     else:

@@ -114,7 +114,7 @@ def choose_frame_range(session: str, first, last):
     # Vrne (first, last) za SAM 2: podan razpon, sicer aktivni del iz motion.json (find_motion.py).
     if first is not None:
         return first, last
-    motion_path = analysis_dir(session) / "motion.json"
+    motion_path = session_file(session, "motion.json")
     if not motion_path.exists():
         print("No frame range given and no motion.json (run find_motion.py): using the whole session.")
         return None, None
@@ -263,6 +263,20 @@ def analysis_dir(session: str) -> Path:
     return path
 
 
+def session_file(session: str, name: str) -> Path:
+    # Vrne pot izhodne datoteke seje z imenom seje spredaj: session_file("CW_snap2", "frames_fit2.csv")
+    # -> <output_dir>/CW_snap2/CW_snap2_frames_fit2.csv; "checks/motion.png" -> checks/CW_snap2_motion.png.
+    # Ime, ki se že začne z "<seja>_", ostane (npr. --out CW_snap2_test.npz). Podmapo ustvari, če manjka.
+    short = short_name(session)
+    relative = Path(name)
+    file_name = relative.name
+    if not file_name.startswith(short + "_"):
+        file_name = f"{short}_{file_name}"
+    folder = analysis_dir(session) / relative.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / file_name
+
+
 def frame_number(path: Path) -> int:
     # Vrne 6-mestno številko posnetka s konca imena datoteke kot int.
     match = FRAME_RE.search(path.name)
@@ -323,8 +337,8 @@ def load_frame_range(session: str, first: int | None, last: int | None):
 
 
 def load_prompts(session: str) -> dict:
-    # Vrne klike iz analysis/<seja>/prompts.json: {ime plasti: [[t, x, y], ...]}.
-    prompts_path = analysis_dir(session) / "prompts.json"
+    # Vrne klike iz analysis/<seja>/<seja>_prompts.json: {ime plasti: [[t, x, y], ...]}.
+    prompts_path = session_file(session, "prompts.json")
     return json.loads(prompts_path.read_text(encoding="utf-8"))
 
 

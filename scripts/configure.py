@@ -7,15 +7,15 @@ import json
 import common
 from make_reference import list_references, print_references
 
-# korak -> datoteka, ki pomeni, da je korak narejen
+# korak -> datoteka, ki pomeni, da je korak narejen ({session} se zamenja s kratkim imenom seje)
 STEPS = [
     ("jpg", "jpg/00000.jpg"),
-    ("motion", "motion.json"),
-    ("masks", "sam2_labels.npz"),
-    ("check", "mask_qc.json"),
-    ("calib", "calibration.json"),
-    ("fit2", "frames_fit2.csv"),
-    ("gif", "overlay_fit2.gif"),
+    ("motion", "{session}_motion.json"),
+    ("masks", "{session}_sam2_labels.npz"),
+    ("check", "{session}_mask_qc.json"),
+    ("calib", "{session}_calibration.json"),
+    ("fit2", "{session}_frames_fit2.csv"),
+    ("gif", "{session}_overlay_fit2.gif"),
 ]
 
 
@@ -56,7 +56,9 @@ def print_status():
         out_dir = common.output_root() / name
         row = f"{name:24s}"
         for step_name, file_name in STEPS:
-            row += f"{step_text(out_dir, step_name, file_name):>10s}"
+            # format vstavi ime seje v ime datoteke (pri jpg/ ga ni)
+            session_file_name = file_name.format(session=name)
+            row += f"{step_text(out_dir, step_name, session_file_name):>10s}"
         print(row)
     print("Steps: export_frames, find_motion, run_sam2_ref (or run_sam2), check_masks, calibrate, refine2, overlay --tag fit2")
     print("\nReferences for run_sam2_ref.py (make_reference.py):")

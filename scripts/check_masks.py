@@ -1,4 +1,4 @@
-# Preverba mask SAM 2 po posnetkih -> mask_qc.csv, mask_qc.json, checks/mask_qc.png.
+# Preverba mask SAM 2 po posnetkih -> <seja>_mask_qc.csv, <seja>_mask_qc.json, checks/<seja>_mask_qc.png.
 # Uporaba: python scripts/check_masks.py SEJA [--file sam2_labels.npz] [--max-flagged 0.02]
 # Zastavice: empty, area, jump, pieces, root, iou. Izhod 0 = v redu, 2 = ne (vodi skozi popravek, y/n).
 
@@ -6,7 +6,6 @@ import argparse
 import csv
 import json
 import sys
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -117,10 +116,10 @@ def save_montage(session, labels, first_frame, frames, flag_text, out_path):
 
 
 def main():
-    # Preveri maske seje, zapiše mask_qc.csv in sliko ter vrne izhodno kodo 0 ali 2.
+    # Preveri maske seje, zapiše <seja>_mask_qc.csv in sliko ter vrne izhodno kodo 0 ali 2.
     parser = argparse.ArgumentParser(description="Check SAM 2 masks frame by frame before the analysis")
     parser.add_argument("session")
-    parser.add_argument("--file", default="sam2_labels.npz")
+    parser.add_argument("--file", default="sam2_labels.npz", help="masks file; the session name is added in front")
     parser.add_argument("--area-tolerance", type=float, default=0.3)
     parser.add_argument("--max-area-jump", type=float, default=0.07)
     parser.add_argument("--min-iou", type=float, default=0.7)
@@ -128,9 +127,8 @@ def main():
     parser.add_argument("--max-flagged", type=float, default=0.02, help="fraction of flagged frames still accepted")
     args = parser.parse_args()
     session = common.short_name(args.session)
-    out_dir = common.analysis_dir(session)
-
-    labels_file = np.load(out_dir / args.file)
+    labels_path = common.session_file(session, args.file)
+    labels_file = np.load(labels_path)
     labels = labels_file["labels"]
     first_frame = int(labels_file["first_frame"])
     frame_count = len(labels)
@@ -158,7 +156,7 @@ def main():
     frame_numbers = first_frame + np.arange(frame_count)
     flagged_frames = []
     flag_text = {}
-    csv_path = out_dir / "mask_qc.csv"
+    csv_path = common.session_file(session, "mask_qc.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(["frame", "edge_area_px", "area_ratio", "local_area_ratio", "pieces", "main_piece_fraction",
@@ -186,7 +184,7 @@ def main():
         montage_frames = [flagged_frames[int(round(pick))] for pick in picks]
     else:
         montage_frames = [int(frame) for frame in np.linspace(frame_numbers[0], frame_numbers[-1], 10)]
-    montage_path = out_dir / "checks" / "mask_qc.png"
+    montage_path = common.session_file(session, "checks/mask_qc.png")
     save_montage(session, labels, first_frame, sorted(set(montage_frames)), flag_text, montage_path)
 
     iou_values = np.array([metrics[4] for metrics in all_metrics])
@@ -210,9 +208,11 @@ def main():
     summary = {"file": args.file, "frames": frame_count, "flagged": len(flagged_frames), "ok": passed}
     # Povzetek za configure.py --status; za druge datoteke mask (--file) pod svojim imenom.
     summary_name = "mask_qc.json"
-    if args.file != "sam2_labels.npz":
-        summary_name = f"mask_qc_{Path(args.file).stem}.json"
-    (out_dir / summary_name).write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    if labels_path != common.session_file(session, "sam2_labels.npz"):
+        # npr. CW_snap2_sam2_labels_test.npz -> CW_snap2_mask_qc_sam2_labels_test.json
+        labels_stem = labels_path.stem[len(session) + 1:]
+        summary_name = f"mask_qc_{labels_stem}.json"
+    common.session_file(session, summary_name).write_text(json.dumps(summary, indent=1), encoding="utf-8")
     if passed:
         print(f"OK: {len(flagged_frames)} of {frame_count} frames flagged "
               f"({flagged_fraction:.1%} <= {args.max_flagged:.0%})")

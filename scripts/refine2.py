@@ -1,6 +1,9 @@
 # Model traku v2: dolžina L, debelina 2h, vpet na tleh pravokotno, phi(s) zlepek skozi 8 vozlišč.
-# -> centerlines_fit2.npz, frames_fit2.csv (konica, koti, kappa, stik s tlemi, QC), calibration_fit2.json.
-# Uporaba: python scripts/refine2.py SEJA [--knots 8] [--smoothness 8] [--time-window 5] [--tag fit2]
+# L je privzeto prosta na vsakem posnetku (LENGTH_MODE spodaj ali --length free/fixed).
+# -> <seja>_centerlines_fit2.npz, <seja>_frames_fit2.csv (konica, koti, kappa, stik s tlemi, L, QC),
+#    <seja>_calibration_fit2.json.
+# Uporaba: python scripts/refine2.py SEJA [--length free|fixed] [--knots 8] [--smoothness 8] [--time-window 5]
+#          [--tag fit2]
 
 import argparse
 import csv
@@ -31,6 +34,16 @@ CONTACT_TOLERANCE_PX = 4.0  # središčnica največ h + toliko nad tlemi = lamel
 VERTICAL_ASPECT = 0.4  # posnetek je skoraj pokončen, ko je širina maske < 0,4 x višina
 CONTOUR_POINTS = 150  # točk obrisa maske za ostanek pokritosti
 
+# ---------- nastavitve dolžine (preklop tukaj ali z --length) ----------
+# "free": dolžina L se prilega na vsakem posnetku posebej (zglajena v času), konica sledi vrhu maske.
+#         Navidezna L(t) se ob hitrem dvigu spremeni za nekaj % (raztezek ali nagib iz ravnine, 10. 12.).
+# "fixed": ena L za celo sejo (iz skoraj pokončnih posnetkov), kot do 10. 12.
+LENGTH_MODE = "free"
+FREE_LENGTH_LIMIT = 0.05  # prosta L ostane v mejah ±5 % okoli L iz pokončnih posnetkov
+LENGTH_SMOOTH_WINDOW = 9  # Savitzky-Golay okno (posnetkov) za glajenje L(t)
+TIP_JUMP_QC_DEG = 10.0  # QC: kot konice odstopa od mediane sosednjih posnetkov za več kot toliko
+TIP_JUMP_WINDOW = 21  # posnetkov v drseči mediani za QC skoka kota konice (daljše od napake, ~9 posnetkov)
+
 
 class FitOptions:
     # Nastavitve prileganja (privzete vrednosti so priporočena različica v2).
@@ -43,6 +56,7 @@ class FitOptions:
         self.root_outside_weight = 1.0  # 1 = izklopljeno (test 9. 12.: brez učinka)
         self.temporal_weight = 0.0  # px ostanka na radian razlike phi od sosednjega posnetka (test 9. 12.: ne pomaga)
         self.cover_weight = 1.0  # utež ostanka pokritosti (obris maske -> obris modela), 0 = izklopljeno
+        self.length_mode = LENGTH_MODE  # "free" ali "fixed", glej nastavitve na vrhu
 
 
 def is_near_vertical(mask):
@@ -226,10 +240,10 @@ def tip_sigma_px(result, residuals, length, root_xy, options):
     return float(math.sqrt(max(np.trace(tip_covariance), 0.0)))
 
 
-def fit_frame(frame_data, root_xy, start_angles, length, half_width, free_size, options, previous_angles,
+def fit_frame(frame_data, root_xy, start_angles, length, half_width, free, options, previous_angles,
               size_limits=None):
-    # Prilega model enemu posnetku.
-    # Vrne (phi v vozliščih, L, h, rms bokov px, sigma konice px); free_size: L in h prosta.
+    # Prilega model enemu posnetku. free: "none" (L in h dani), "length" (prosta L), "size" (prosti L in h).
+    # Vrne (phi v vozliščih, L, h, rms bokov px, sigma konice px); size_limits = (L min, L max, h min, h max).
     if options.clamp_root:
         start = np.array(start_angles[1:], dtype=float)
     else:
@@ -238,29 +252,39 @@ def fit_frame(frame_data, root_xy, start_angles, length, half_width, free_size, 
 
     def residuals(params):
         # Ostanki za least_squares iz vektorja parametrov.
-        if free_size:
+        if free == "size":
             return model_residuals(params[:free_count], params[free_count], params[free_count + 1],
+                                   root_xy, frame_data, options, previous_angles)
+        if free == "length":
+            return model_residuals(params[:free_count], params[free_count], half_width,
                                    root_xy, frame_data, options, previous_angles)
         return model_residuals(params, length, half_width, root_xy, frame_data, options, previous_angles)
 
     lower = np.full(len(start), -np.inf)
     upper = np.full(len(start), np.inf)
-    if free_size:
+    if free == "size":
         start = np.concatenate([start, [length, half_width]])
         # Meje za L in h: brez njih se prileganje lahko zruši v kratek trak brez debeline.
         lower = np.concatenate([lower, [size_limits[0], size_limits[2]]])
         upper = np.concatenate([upper, [size_limits[1], size_limits[3]]])
         start = np.clip(start, lower + 1e-6, upper - 1e-6)
+    if free == "length":
+        start = np.concatenate([start, [length]])
+        lower = np.concatenate([lower, [size_limits[0]]])
+        upper = np.concatenate([upper, [size_limits[1]]])
+        start = np.clip(start, lower + 1e-6, upper - 1e-6)
     result = least_squares(residuals, start, loss="soft_l1", f_scale=ROBUST_SCALE_PX, bounds=(lower, upper))
 
     angles = knot_angles_from_params(result.x[:free_count], options)
-    if free_size:
+    if free == "size":
         length = result.x[free_count]
         half_width = result.x[free_count + 1]
+    if free == "length":
+        length = result.x[free_count]
     sides, _ = side_residuals(angles, length, half_width, root_xy, frame_data[0], options)
     rms = float(np.sqrt(np.mean(sides**2)))
     sigma = math.nan
-    if not free_size:
+    if free == "none":
         sigma = tip_sigma_px(result, residuals, length, root_xy, options)
     return angles, length, half_width, rms, sigma
 
@@ -278,9 +302,10 @@ def initial_guess(mask, root_xy, options):
     return angles, float(distance[far]), half_width
 
 
-def fit_sequence(frame_data_list, order, root_xy, length, half_width, start_angles, free_size, options, temporal,
-                 size_limits=None):
+def fit_sequence(frame_data_list, order, root_xy, length, half_width, start_angles, free, options, temporal,
+                 size_limits=None, length_per_frame=None):
     # Prilega posnetke v danem vrstnem redu; vsak začne iz rešitve prejšnjega.
+    # free kot v fit_frame; length_per_frame: dana L za vsak posnetek (sicer ena L za vse).
     frame_count = len(frame_data_list)
     all_angles = np.full((frame_count, options.knots), np.nan)
     lengths = np.full(frame_count, np.nan)
@@ -293,15 +318,19 @@ def fit_sequence(frame_data_list, order, root_xy, length, half_width, start_angl
         if frame_data_list[index] is None:
             previous = None
             continue
+        frame_length = length
+        if length_per_frame is not None:
+            frame_length = length_per_frame[index]
         angles, fitted_length, fitted_half_width, rms, sigma = fit_frame(
-            frame_data_list[index], root_xy, angles, length, half_width, free_size, options, previous, size_limits
+            frame_data_list[index], root_xy, angles, frame_length, half_width, free, options, previous, size_limits
         )
         all_angles[index] = angles
         lengths[index] = fitted_length
         half_widths[index] = fitted_half_width
         rms_values[index] = rms
         sigmas[index] = sigma
-        if free_size:
+        # Naslednji posnetek začne iz te rešitve (tudi L in h, če sta prosta).
+        if free != "none":
             length = fitted_length
             half_width = fitted_half_width
         if temporal:
@@ -309,9 +338,64 @@ def fit_sequence(frame_data_list, order, root_xy, length, half_width, start_angl
     return all_angles, lengths, half_widths, rms_values, sigmas
 
 
+def fit_angles(frame_data_list, root_xy, length, half_width, start_angles, options, length_per_frame=None):
+    # Prilega samo obliko (L in h dana) naprej v času, s časovnim členom še nazaj in povpreči.
+    # Vrne (phi (T, K), rms bokov, sigma konice).
+    frame_count = len(frame_data_list)
+    forward = list(range(frame_count))
+    use_time = options.temporal_weight > 0
+    angles_fwd, _, _, rms_fwd, sigma_fwd = fit_sequence(
+        frame_data_list, forward, root_xy, length, half_width, start_angles, "none", options, use_time,
+        length_per_frame=length_per_frame
+    )
+    if not use_time:
+        return angles_fwd, rms_fwd, sigma_fwd
+    # Nazaj v času: začnemo z zadnjim veljavnim posnetkom prehoda naprej.
+    backward = forward[::-1]
+    last_valid = [index for index in backward if not np.isnan(angles_fwd[index, 0])][0]
+    angles_bwd, _, _, rms_bwd, sigma_bwd = fit_sequence(
+        frame_data_list, backward, root_xy, length, half_width, angles_fwd[last_valid], "none", options, True,
+        length_per_frame=length_per_frame
+    )
+    # Povprečje obeh smeri izniči zamik, ki ga ima vsaka smer sama.
+    angles = 0.5 * (angles_fwd + angles_bwd)
+    rms_values = 0.5 * (rms_fwd + rms_bwd)
+    sigmas = 0.5 * (sigma_fwd + sigma_bwd)
+    return angles, rms_values, sigmas
+
+
+def tip_jump_frames(tip_angles_deg, window, limit_deg):
+    # Vrne tabelo True/False: kot konice odstopa od mediane okna `window` posnetkov za več kot limit_deg.
+    count = len(tip_angles_deg)
+    jumps = np.zeros(count, dtype=bool)
+    half = window // 2
+    for index in range(count):
+        value = tip_angles_deg[index]
+        if np.isnan(value):
+            continue
+        start = max(0, index - half)
+        end = min(count, index + half + 1)
+        neighbour_median = np.nanmedian(tip_angles_deg[start:end])
+        if abs(value - neighbour_median) > limit_deg:
+            jumps[index] = True
+    return jumps
+
+
+def smooth_series(values, window):
+    # Zgladi 1D vrsto po času (Savitzky-Golay, red 2), vsak kos brez NaN posebej; kratki kosi ostanejo.
+    smooth = values.copy()
+    if window < 3:
+        return smooth
+    for start, end in valid_runs(~np.isnan(values)):
+        if end - start < window:
+            continue
+        smooth[start:end] = savgol_filter(values[start:end], window, 2)
+    return smooth
+
+
 def fit_session(frame_data_list, root_xy, first_mask, options, size_frames=None, size_mask=None):
-    # Celotno prileganje seje: prvi prehod (L, h prosta), drugi prehod naprej in nazaj v času.
-    # Vrne slovar: phi (T, K), L, h, rms, sigma konice ter L, h iz prvega prehoda.
+    # Celotno prileganje seje: 1. prehod L, h iz pokončnih posnetkov, 2. oblika s fiksno L; pri "free" še
+    # 3. prosta L na posnetek in 4. oblika z zglajeno L(t). Vrne slovar: phi (T, K), L, h, rms, sigma, L(t).
     frame_count = len(frame_data_list)
     forward = list(range(frame_count))
     if size_frames is None or len(size_frames) == 0:
@@ -322,34 +406,30 @@ def fit_session(frame_data_list, root_xy, first_mask, options, size_frames=None,
     # Meje prvega prehoda glede na začetni približek (L = razdalja do najbolj oddaljenega piksla maske).
     size_limits = (0.8 * size_length, 1.3 * size_length, 0.5 * size_half_width, 1.5 * size_half_width)
     _, lengths, half_widths, _, _ = fit_sequence(
-        frame_data_list, size_frames, root_xy, size_length, size_half_width, size_angles, True, options, False,
+        frame_data_list, size_frames, root_xy, size_length, size_half_width, size_angles, "size", options, False,
         size_limits
     )
     length = float(np.nanmedian(lengths))
     half_width = float(np.nanmedian(half_widths))
 
-    # Drugi prehod začne iz ravnega približka na prvem posnetku seje.
+    # Drugi prehod začne iz ravnega približka na prvem posnetku seje; L in h ostaneta fiksni.
     start_angles, _, _ = initial_guess(first_mask, root_xy, options)
+    angles, rms_values, sigmas = fit_angles(frame_data_list, root_xy, length, half_width, start_angles, options)
 
-    use_time = options.temporal_weight > 0
-    angles_fwd, _, _, rms_fwd, sigma_fwd = fit_sequence(
-        frame_data_list, forward, root_xy, length, half_width, start_angles, False, options, use_time
-    )
-    if not use_time:
-        angles = angles_fwd
-        rms_values = rms_fwd
-        sigmas = sigma_fwd
-    else:
-        # Nazaj v času: začnemo z zadnjim veljavnim posnetkom prehoda naprej.
-        backward = forward[::-1]
-        last_valid = [index for index in backward if not np.isnan(angles_fwd[index, 0])][0]
-        angles_bwd, _, _, rms_bwd, sigma_bwd = fit_sequence(
-            frame_data_list, backward, root_xy, length, half_width, angles_fwd[last_valid], False, options, True
+    frame_lengths = np.full(frame_count, length)
+    free_lengths = np.full(frame_count, np.nan)
+    if options.length_mode == "free":
+        # Tretji prehod: L prosta na vsakem posnetku (h ostane), v mejah ±FREE_LENGTH_LIMIT.
+        limits = (length * (1 - FREE_LENGTH_LIMIT), length * (1 + FREE_LENGTH_LIMIT), half_width, half_width)
+        _, free_lengths, _, _, _ = fit_sequence(
+            frame_data_list, forward, root_xy, length, half_width, start_angles, "length", options, False, limits
         )
-        # Povprečje obeh smeri izniči zamik, ki ga ima vsaka smer sama.
-        angles = 0.5 * (angles_fwd + angles_bwd)
-        rms_values = 0.5 * (rms_fwd + rms_bwd)
-        sigmas = 0.5 * (sigma_fwd + sigma_bwd)
+        # L(t) zgladimo v času; posnetki brez maske dobijo L iz pokončnih posnetkov.
+        frame_lengths = smooth_series(free_lengths, LENGTH_SMOOTH_WINDOW)
+        frame_lengths = np.where(np.isnan(frame_lengths), length, frame_lengths)
+        # Četrti prehod: oblika z zglajeno L(t).
+        angles, rms_values, sigmas = fit_angles(frame_data_list, root_xy, length, half_width, start_angles,
+                                                options, length_per_frame=frame_lengths)
     return {
         "angles": angles,
         "length": length,
@@ -358,6 +438,8 @@ def fit_session(frame_data_list, root_xy, first_mask, options, size_frames=None,
         "sigma": sigmas,
         "lengths_pass1": lengths,
         "half_widths_pass1": half_widths,
+        "frame_lengths": frame_lengths,
+        "free_lengths_raw": free_lengths,
     }
 
 
@@ -440,10 +522,11 @@ def main():
     parser.add_argument("--ignore-root", type=float, default=0.0)
     parser.add_argument("--root-outside-weight", type=float, default=1.0)
     parser.add_argument("--cover-weight", type=float, default=1.0, help="0 = no coverage residual")
-    parser.add_argument("--tag", default="fit2", help="outputs: centerlines_<tag>.npz, frames_<tag>.csv")
+    parser.add_argument("--tag", default="fit2", help="outputs: <session>_centerlines_<tag>.npz, <session>_frames_<tag>.csv")
+    parser.add_argument("--length", choices=["free", "fixed"], default=LENGTH_MODE,
+                        help=f"free: L fitted per frame (smoothed), fixed: one L per session (default {LENGTH_MODE})")
     args = parser.parse_args()
     session = common.short_name(args.session)
-    out_dir = common.analysis_dir(session)
     started = time.time()
 
     options = FitOptions()
@@ -454,10 +537,11 @@ def main():
     options.root_outside_weight = args.root_outside_weight
     options.temporal_weight = args.temporal_weight
     options.cover_weight = args.cover_weight
+    options.length_mode = args.length
 
-    calibration = json.loads((out_dir / "calibration.json").read_text(encoding="utf-8"))
+    calibration = json.loads(common.session_file(session, "calibration.json").read_text(encoding="utf-8"))
     options.clamp_angle = calibration["floor_angle_rad"] - math.pi / 2  # pravokotno na tla, navzgor
-    sam2 = np.load(out_dir / "sam2_labels.npz")
+    sam2 = np.load(common.session_file(session, "sam2_labels.npz"))
     labels = sam2["labels"]
     first_frame = int(sam2["first_frame"])
     frame_count = len(labels)
@@ -483,7 +567,7 @@ def main():
         calibration2["root_source"] = root_source
         calibration2["root_v1_xy_px"] = calibration["root_xy_px"]
         calibration2["base_half_width_px"] = base_half_width
-        calibration2_path = out_dir / f"calibration_{args.tag}.json"
+        calibration2_path = common.session_file(session, f"calibration_{args.tag}.json")
         calibration2_path.write_text(json.dumps(calibration2, indent=1), encoding="utf-8")
 
         frame_data_list = []
@@ -505,13 +589,15 @@ def main():
 
         fit = fit_session(frame_data_list, root_xy, first_mask, options, size_frames, size_mask)
 
-    length = fit["length"]
+    length = fit["length"]  # L iz pokončnih posnetkov (referenca)
+    frame_lengths = fit["frame_lengths"]  # L na posnetek (pri "fixed" povsod enaka length)
     half_width = fit["half_width"]
     smooth_angles = smooth_in_time(fit["angles"], args.time_window)
     px_per_mm = calibration["px_per_mm"]
 
     # Izhodne točke: args.points enakomerno po loku, kot in ukrivljenost iz zlepka phi(s).
-    arc_out = np.linspace(0, length, args.points)
+    arc_reference = np.linspace(0, length, args.points)
+    arc_per_frame = np.full((frame_count, args.points), np.nan)
     lines_px = np.full((frame_count, args.points, 2), np.nan)
     lines_mm = np.full_like(lines_px, np.nan)
     theta = np.full((frame_count, args.points), np.nan)
@@ -523,9 +609,12 @@ def main():
     for index in range(frame_count):
         if np.isnan(smooth_angles[index, 0]):
             continue
-        curve, _, arc, angle_curve = model_curve(smooth_angles[index], length, root_xy)
+        frame_length = frame_lengths[index]
+        arc_out = np.linspace(0, frame_length, args.points)
+        arc_per_frame[index] = arc_out
+        curve, _, arc, angle_curve = model_curve(smooth_angles[index], frame_length, root_xy)
         free_rms[index], root_rms[index] = side_rms_parts(
-            smooth_angles[index], length, half_width, root_xy, frame_data_list[index][0]
+            smooth_angles[index], frame_length, half_width, root_xy, frame_data_list[index][0]
         )
         x_values = np.interp(arc_out, arc, curve[:, 0])
         y_values = np.interp(arc_out, arc, curve[:, 1])
@@ -535,16 +624,23 @@ def main():
         # angle_curve(s, 1) = prvi odvod zlepka dphi/ds (rad/px), v rad/mm z merilom.
         kappa[index] = curvature_sign(calibration2) * angle_curve(arc_out, 1) * px_per_mm
         contact_s[index] = contact_end(lines_px[index], half_width, calibration2)
-        root_part = arc_out <= ROOT_REGION_FRACTION * length
+        root_part = arc_out <= ROOT_REGION_FRACTION * frame_length
         root_bend[index] = math.degrees(np.ptp(theta[index, root_part]))  # ptp = največja minus najmanjša
+
+    tip_jump = tip_jump_frames(np.degrees(theta[:, -1]), TIP_JUMP_WINDOW, TIP_JUMP_QC_DEG)
 
     frame_numbers = first_frame + np.arange(frame_count)
     time_s = frame_numbers * calibration["seconds_per_frame"]
+    npz_path = common.session_file(session, f"centerlines_{args.tag}.npz")
     np.savez_compressed(
-        out_dir / f"centerlines_{args.tag}.npz",
+        npz_path,
         frame=frame_numbers,
         t_s=time_s,
-        s_mm=arc_out / px_per_mm,
+        s_mm=arc_reference / px_per_mm,  # lok pri referenčni L (pri "free" glej s_t_mm)
+        s_t_mm=arc_per_frame / px_per_mm,  # lok vsakega posnetka (T, točke)
+        L_t_mm=frame_lengths / px_per_mm,  # L na posnetek (zglajena)
+        L_free_raw_mm=fit["free_lengths_raw"] / px_per_mm,  # prosta L pred glajenjem (nan pri "fixed")
+        length_mode=args.length,
         xy_px=lines_px,
         xy_mm=lines_mm,
         theta_rad=theta,
@@ -564,11 +660,11 @@ def main():
         options=json.dumps(vars(options)),
     )
 
-    csv_path = out_dir / f"frames_{args.tag}.csv"
+    csv_path = common.session_file(session, f"frames_{args.tag}.csv")
     columns = [
         "frame", "t_ms", "tip_x_mm", "tip_y_mm", "tip_x_px", "tip_y_px", "tip_sigma_px",
         "theta_chord_deg", "theta_tip_deg", "kappa_max_per_mm", "contact_end_s_mm", "root_bend_deg",
-        "fit_rms_px", "root_rms_px", "qc_ok", "qc_note",
+        "length_mm", "fit_rms_px", "root_rms_px", "qc_ok", "qc_note",
     ]
     flagged = 0
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
@@ -576,7 +672,7 @@ def main():
         writer.writerow(columns)
         for index in range(frame_count):
             if np.isnan(smooth_angles[index, 0]):
-                writer.writerow([frame_numbers[index], f"{time_s[index] * 1000:.4f}"] + [""] * 12 + [0, "no_mask"])
+                writer.writerow([frame_numbers[index], f"{time_s[index] * 1000:.4f}"] + [""] * 13 + [0, "no_mask"])
                 flagged += 1
                 continue
             tip_mm = lines_mm[index, -1]
@@ -585,7 +681,9 @@ def main():
                 notes.append("poor_fit")
             if root_bend[index] > ROOT_BEND_QC_DEG:
                 notes.append("root_region_estimated")  # opozorilo, posnetek ostane veljaven
-            qc_ok = int("poor_fit" not in notes)
+            if tip_jump[index]:
+                notes.append("tip_jump")  # kot konice skoči glede na sosede: kot konice ni zanesljiv
+            qc_ok = int("poor_fit" not in notes and "tip_jump" not in notes)
             if qc_ok == 0:
                 flagged += 1
             writer.writerow([
@@ -599,6 +697,7 @@ def main():
                 f"{np.max(np.abs(kappa[index])):.3f}",
                 f"{contact_s[index] / px_per_mm:.4f}",
                 f"{root_bend[index]:.1f}",
+                f"{frame_lengths[index] / px_per_mm:.4f}",
                 f"{free_rms[index]:.2f}",
                 f"{root_rms[index]:.2f}",
                 qc_ok,
@@ -612,19 +711,32 @@ def main():
           f"({calibration['root_xy_px'][0]:.1f}, {calibration['root_xy_px'][1]:.1f})")
     print(f"L = {length / px_per_mm:.3f} mm ({length:.1f} px), thickness 2h = "
           f"{2 * half_width / px_per_mm:.3f} mm ({2 * half_width:.1f} px)")
+    if args.length == "free":
+        relative = (frame_lengths / length - 1) * 100
+        print(f"length mode free: L(t) {np.nanmin(frame_lengths) / px_per_mm:.3f} to "
+              f"{np.nanmax(frame_lengths) / px_per_mm:.3f} mm ({np.nanmin(relative):+.1f} to "
+              f"{np.nanmax(relative):+.1f} % of L), limit ±{FREE_LENGTH_LIMIT * 100:.0f} %")
+    else:
+        print("length mode fixed: one L for the whole session")
+    jump_frames = []
+    for index in range(frame_count):
+        if tip_jump[index]:
+            jump_frames.append(int(frame_numbers[index]))
+    if len(jump_frames) > 0:
+        print(f"  tip_jump (tip angle more than {TIP_JUMP_QC_DEG:.0f}° from its neighbours) on frames {jump_frames}")
     print(f"sides vs mask edge (free part): median {np.nanmedian(free_rms):.2f} px, "
           f"max {np.nanmax(free_rms):.2f} px; root part median {np.nanmedian(root_rms):.2f} px; "
           f"tip sigma median {np.nanmedian(fit['sigma']):.2f} px")
     print(f"QC: {flagged} frames flagged (qc_ok = 0); root part estimated on "
           f"{int(np.sum(root_bend > ROOT_BEND_QC_DEG))} frames")
-    print(f"-> {out_dir / f'centerlines_{args.tag}.npz'}, {csv_path} ({time.time() - started:.0f} s)")
+    print(f"-> {npz_path}, {csv_path} ({time.time() - started:.0f} s)")
     poor_frames = []
     for index in range(frame_count):
         if free_rms[index] > QC_RMS_PX or np.isnan(fit["rms"][index]):
             poor_frames.append(int(frame_numbers[index]))
     if len(poor_frames) > 0:
         print(f"  qc_ok = 0 on frames {poor_frames} (poor_fit: sides more than {QC_RMS_PX} px from the "
-              f"mask edge, or no_mask); see qc_note in frames_{args.tag}.csv")
+              f"mask edge, or no_mask); see qc_note in {csv_path.name}")
     if flagged > 0.05 * frame_count:
         print(f"WARNING: more than 5 % of frames do not fit. Check the masks: "
               f"python scripts/check_masks.py {session} and the overlay GIF.")

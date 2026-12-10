@@ -1,4 +1,4 @@
-# Sledenje točk `track` s CoTracker3 online -> cotracker.npz (za v2 ni potrebno).
+# Sledenje točk `track` s CoTracker3 online -> <seja>_cotracker.npz (za v2 ni potrebno).
 # Uporaba: python scripts/run_cotracker.py SEJA [first last]
 
 import sys
@@ -7,9 +7,9 @@ import time
 from common import (  # pred torch
     MODELS,
     MemoryGuard,
-    analysis_dir,
     load_frame_range,
     load_prompts,
+    session_file,
     torch_device,
 )
 
@@ -79,8 +79,7 @@ def nearest_group(n_frames: int, group_frames: np.ndarray) -> np.ndarray:
 
 
 def main(session: str, first: int | None = None, last: int | None = None):
-    # Sledi točkam `track` seje `session` v posnetkih od first do last; shrani cotracker.npz.
-    out_dir = analysis_dir(session)
+    # Sledi točkam `track` seje `session` v posnetkih od first do last; shrani <seja>_cotracker.npz.
     prompts = load_prompts(session)
     frames, first, last = load_frame_range(session, first, last)
 
@@ -114,7 +113,7 @@ def main(session: str, first: int | None = None, last: int | None = None):
     tracks = np.stack(tracks_per_frame)
     visible = np.stack(visible_per_frame)
 
-    np.savez_compressed(out_dir / "cotracker.npz", tracks=tracks, visible=visible,
+    np.savez_compressed(session_file(session, "cotracker.npz"), tracks=tracks, visible=visible,
                         group_frames=group_frames + first, source_group=source, first_frame=first)
     print(f"{len(frames)} frames, {len(group_frames)} group(s) x {tracks.shape[1]} points "
           f"in {time.time() - start:.0f} s; visible fraction = {visible.mean():.2f}")

@@ -1,9 +1,9 @@
 # Pregled mask SAM 2 (in točk CoTracker) v napari.
-# Uporaba: python scripts/review.py SEJA [sam2_labels.npz]
+# Uporaba: python scripts/review.py SEJA [sam2_labels.npz]  (ime seje se doda spredaj: <seja>_sam2_labels.npz)
 
 import sys
 
-from common import analysis_dir, load_jpgs
+from common import load_jpgs, session_file
 
 import napari
 import numpy as np
@@ -52,19 +52,18 @@ def tracker_paths(tracks: np.ndarray, first: int) -> list:
 
 def main(session: str, sam_file: str = "sam2_labels.npz"):
     # Prikaže posnetke seje `session` z oznakami SAM 2 in točkami CoTracker.
-    out_dir = analysis_dir(session)
     frames = load_jpgs(session)
 
     viewer = napari.Viewer(title=f"review: {session}")
     viewer.add_image(frames, name="frames")
 
-    sam_path = out_dir / sam_file
+    sam_path = session_file(session, sam_file)
     if sam_path.exists():
         data = np.load(sam_path)
         labels = full_length_labels(data, frames.shape)
-        viewer.add_labels(labels, name=f"{sam_file} (1 edge, 2 face)", opacity=0.35)
+        viewer.add_labels(labels, name=f"{sam_path.name} (1 edge, 2 face)", opacity=0.35)
 
-    tracker_path = out_dir / "cotracker.npz"
+    tracker_path = session_file(session, "cotracker.npz")
     if tracker_path.exists():
         data = np.load(tracker_path)
         tracks = data["tracks"]
