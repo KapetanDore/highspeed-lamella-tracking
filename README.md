@@ -2,7 +2,27 @@
 
 ## 1. Inštalacija
 
-macOS / Linux:
+### Windows brez NVIDIA kartice (samo CPU)
+
+Rabis:
+
+- **Python 3.12**;
+- **Git for Windows** (SAM 2 se namesti z GitHuba).
+
+V PowerShellu:
+
+```powershell
+git clone https://github.com/kuncgregor/highspeed-lamella-tracking.git
+cd highspeed-lamella-tracking
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1     # če zavrne: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+$env:SAM2_BUILD_CUDA = "0"
+pip install -r requirements.txt
+```
+
+Skripte same izberejo CPU. Počasnejši je samo SAM 2: nekaj sekund na posnetek, za aktivni del seje 10 do 20 minut.
+
+### macOS / Linux
 
 ```bash
 git clone https://github.com/kuncgregor/highspeed-lamella-tracking.git
@@ -30,7 +50,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1     # če zavrne: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 # 1. torch s CUDA, PRED requirements.txt
-pip install torch==2.15.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu132
+pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cu132
 python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 
 # 2. ostalo, brez prevajanja CUDA dodatka SAM 2
