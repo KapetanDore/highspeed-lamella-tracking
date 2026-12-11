@@ -81,7 +81,16 @@ def process_session(session, args, row, flags, log):
 
     calibration_options = []
     if args.fps is not None:
-        calibration_options.extend(["--fps", str(args.fps), "--skip-frame", str(args.skip_frame)])
+        calibration_options.extend(["--fps", str(args.fps)])
+    skip_frame = args.skip_frame
+    session_type = re.search(r"(?<![a-z])(snap|sweep)(?![a-z])", row["session"], re.IGNORECASE)
+    if session_type:
+        intervals = {"snap": args.snap_skip_frame, "sweep": args.sweep_skip_frame}
+        override = intervals[session_type.group().lower()]
+        if override is not None:
+            skip_frame = override
+    if skip_frame is not None:
+        calibration_options.extend(["--skip-frame", str(skip_frame)])
     if args.scale is not None:
         calibration_options.extend(["--px-per-mm", str(args.scale)])
     run("calibrate.py", *calibration_options)
@@ -126,16 +135,19 @@ def main():
                         help="SAM 2.1 model for new masks (default: tiny)")
     parser.add_argument("--overwrite", action="store_true", help="regenerate existing masks")
     parser.add_argument("--fps", type=int, help="override camera recording FPS for calibration")
-    parser.add_argument("--skip-frame", type=int, help="with --fps: save interval (default: 1)")
+    parser.add_argument("--skip-frame", type=int, help="save interval for all sessions without a type override")
+    parser.add_argument("--snap-skip-frame", type=int, help="save interval for sessions named snap")
+    parser.add_argument("--sweep-skip-frame", type=int, help="save interval for sessions named sweep")
     parser.add_argument("--scale", "--px-per-mm", type=float, metavar="PX_PER_MM",
                         help="pixels per millimetre for calibration")
     args = parser.parse_args()
     if args.fps is not None and args.fps <= 0:
         parser.error("--fps must be positive")
-    if args.skip_frame is not None and (args.fps is None or args.skip_frame <= 0):
-        parser.error("--skip-frame must be positive and requires --fps")
-    if args.skip_frame is None:
-        args.skip_frame = 1
+    for option, interval in (("--skip-frame", args.skip_frame),
+                             ("--snap-skip-frame", args.snap_skip_frame),
+                             ("--sweep-skip-frame", args.sweep_skip_frame)):
+        if interval is not None and interval <= 0:
+            parser.error(f"{option} must be positive")
     if args.scale is not None and (not math.isfinite(args.scale) or args.scale <= 0):
         parser.error("--scale must be positive and finite")
     if args.dataset:

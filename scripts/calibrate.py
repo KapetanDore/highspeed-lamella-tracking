@@ -31,20 +31,24 @@ def read_cihx_value(session, tag):
 def camera_timing(session, args):
     # Vrne (posnetkov na sekundo, skipFrame, startFrame, vir): iz argumentov, .cihx ali vprašanja.
     if args.fps is not None:
-        return args.fps, args.skip_frame, 0, "argument"
+        return args.fps, args.skip_frame or 1, 0, "argument"
     record_rate = read_cihx_value(session, "recordRate")  # posnetkov na sekundo kamere
-    skip_frame = read_cihx_value(session, "skipFrame")  # 1 = vsak posnetek, 10 = vsak 10.
+    skip_frame = args.skip_frame
+    timing_source = "cihx_with_skip_frame_override"
+    if skip_frame is None:
+        skip_frame = read_cihx_value(session, "skipFrame")  # 1 = vsak posnetek, 10 = vsak 10.
+        timing_source = "cihx"
     start_frame = read_cihx_value(session, "startFrame")  # številka prvega posnetka glede na sprožilec
     if record_rate is not None and skip_frame is not None:
         start = 0
         if start_frame is not None:
             start = int(start_frame)
-        return int(record_rate), int(skip_frame), start, "cihx"
+        return int(record_rate), int(skip_frame), start, timing_source
     if not common.is_interactive():
         sys.exit("No .cihx with recordRate/skipFrame in the session folder: pass --fps and --skip-frame.")
     print("No .cihx with recordRate/skipFrame in the session folder.")
     fps = int(common.ask_text("Camera frame rate (frames per second)", "9000"))
-    skip = int(common.ask_text("Saved every N-th frame (skipFrame)", "1"))
+    skip = args.skip_frame or int(common.ask_text("Saved every N-th frame (skipFrame)", "1"))
     return fps, skip, 0, "asked"
 
 
@@ -238,9 +242,14 @@ def main():
     parser.add_argument("--v1-root", action="store_true", help="old v1 root, half a thickness above the floor")
     parser.add_argument("--mirror", choices=["auto", "yes", "no"], default="auto",
                         help="yes = the lying lamella lies left of the root (x is flipped)")
-    parser.add_argument("--fps", type=int, default=None, help="camera frame rate, if there is no .cihx")
-    parser.add_argument("--skip-frame", type=int, default=1, help="with --fps: every N-th frame saved")
+    parser.add_argument("--fps", type=int, help="override camera recording FPS")
+    parser.add_argument("--skip-frame", type=int,
+                        help="save interval (default: from .cihx, or 1 when FPS is supplied)")
     args = parser.parse_args()
+    if args.fps is not None and args.fps <= 0:
+        parser.error("--fps must be positive")
+    if args.skip_frame is not None and args.skip_frame <= 0:
+        parser.error("--skip-frame must be positive")
     session = common.short_name(args.session)
 
     record_rate, skip_frame, start_frame, timing_source = camera_timing(session, args)

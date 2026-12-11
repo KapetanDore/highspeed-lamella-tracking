@@ -86,6 +86,7 @@ Za menjavo seje brez pozivov uporabi številko s tega seznama, npr. `python scri
 python scripts/auto_run.py
 python scripts/auto_run.py --dataset straightair --ref references/CCW_snap1.npz --fps 9000 --scale 60
 python scripts/auto_run.py --dataset straightair --sessions CCW_snap1 CW_sweep2
+python scripts/auto_run.py --fps 9000 --scale 60 --snap-skip-frame 1 --sweep-skip-frame 10
 ```
 
 Če v terminalu izpustiš `--sessions`, ukaz izpiše oštevilčene seje izbrane zbirke. Vpiši številke, ločene s presledki ali vejicami (npr. `1 3 5`), ali pritisni Enter za vse seje. Izbor po številkah deluje tudi z možnostmi `--dataset`, `--ref` in `--overwrite`.
@@ -94,7 +95,9 @@ Z `--sessions` lahko pri zagonu brez poziva izbereš seje po imenih iz `configur
 
 Po izboru ukaz izvede korake 1–7 za vsako sejo brez dodatnih vprašanj, vse do videa MP4 in GIF-a. Obstoječe maske po privzetem znova preveri. Če jih želiš izdelati na novo, dodaj `--overwrite`. Če maske ne prestanejo preverjanja ali kateri od korakov odpove, ukaz označi sejo v poročilu in nadaljuje z naslednjo.
 
-`--fps` poda snemalno frekvenco kamere, `--scale` pa merilo v pikah na milimeter. Če je bil shranjen vsak N-ti posnetek, poleg `--fps` podaj `--skip-frame N`. Brez `--fps` kalibracija prebere čas iz `.cihx`. Brez `--scale` uporabi privzeto približno merilo in ga označi za pregled.
+`--fps` poda snemalno frekvenco kamere, `--scale` pa merilo v pikah na milimeter. Brez `--fps` kalibracija prebere snemalno frekvenco iz `.cihx`. Brez `--scale` uporabi privzeto približno merilo in ga označi za pregled.
+
+Če je bil shranjen vsak N-ti posnetek, nastavi `--snap-skip-frame N` za seje z oznako `snap` v imenu in `--sweep-skip-frame N` za seje z oznako `sweep`. Za ostale seje lahko podaš skupni `--skip-frame N`. Če intervala ne podaš, kalibracija uporabi vrednost iz `.cihx`, ob podanem `--fps` pa privzeto 1. Interval velja za izračun časa med shranjenimi posnetki.
 
 Za model SAM 2.1 Small dodaj `--model small` in shrani uteži v `models/sam2.1_hiera_small.pt`. Privzeti model je `tiny`. Možnost deluje tudi pri `run_sam2.py` in `run_sam2_ref.py`.
 
