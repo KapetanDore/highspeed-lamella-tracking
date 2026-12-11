@@ -177,6 +177,9 @@ def active_dataset() -> str | None:
 
 
 def config_value(key: str, environment_name: str, legacy_name: str):
+    run_config = os.environ.get("LAMELLA_RUN_CONFIG")
+    if run_config is not None:
+        return json.loads(run_config).get(key)
     # Izbrana zbirka ima prednost. Brez izbire delujejo tudi okoljske nastavitve.
     if active_dataset() is not None:
         return load_config().get(key)

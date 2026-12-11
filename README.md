@@ -95,6 +95,8 @@ Z `--sessions` lahko pri zagonu brez poziva izbereš seje po imenih iz `configur
 
 Po izboru ukaz izvede korake 1–7 za vsako sejo brez dodatnih vprašanj, vse do videa MP4 in GIF-a. Obstoječe maske po privzetem znova preveri. Če jih želiš izdelati na novo, dodaj `--overwrite`. Če maske ne prestanejo preverjanja ali kateri od korakov odpove, ukaz označi sejo v poročilu in nadaljuje z naslednjo.
 
+Zagon uporablja isto zbirko, izhodno mapo in kopijo reference do konca. Med obdelavo lahko v drugem terminalu izbereš drugo zbirko.
+
 `--fps` poda snemalno frekvenco kamere, `--scale` pa merilo v pikah na milimeter. Brez `--fps` kalibracija prebere snemalno frekvenco iz `.cihx`. Brez `--scale` uporabi privzeto približno merilo in ga označi za pregled.
 
 Če je bil shranjen vsak N-ti posnetek, nastavi `--snap-skip-frame N` za seje z oznako `snap` v imenu in `--sweep-skip-frame N` za seje z oznako `sweep`. Za ostale seje lahko podaš skupni `--skip-frame N`. Če intervala ne podaš, kalibracija uporabi vrednost iz `.cihx`, ob podanem `--fps` pa privzeto 1. Interval velja za izračun časa med shranjenimi posnetki.

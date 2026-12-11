@@ -6,10 +6,11 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path, PureWindowsPath
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 import common
 
@@ -37,6 +38,25 @@ def run_step(script, session, options, log, accepted=(0,)):
     return result.returncode
 
 
+def snapshot_reference(ref, directory):
+    # Uporabi isti privzeti paket kot run_sam2_ref.py v neinteraktivnem načinu.
+    from make_reference import choose_reference, load_reference, reference_bundle_path
+
+    source = ref if ref is not None else str(choose_reference(interactive=False))
+    if source.endswith(".npz"):
+        path = reference_bundle_path(source).resolve()
+        snapshot = directory / path.name
+        shutil.copyfile(path, snapshot)
+        return str(snapshot), str(path)
+
+    import numpy as np
+
+    reference = load_reference(source, None)
+    snapshot = directory / f"{reference['name']}.npz"
+    np.savez_compressed(snapshot, **reference)
+    return str(snapshot), source
+
+
 def process_session(session, args, row, flags, log):
     def run(script, *options, accepted=(0,)):
         row["last_step"] = script
@@ -58,9 +78,10 @@ def process_session(session, args, row, flags, log):
         flags.append("no motion detected")
 
     if args.overwrite or not common.session_file(str(session), "sam2_labels.npz").is_file():
-        options = ["--model", args.model]
-        if args.ref:
-            options.extend(["--ref", args.ref])
+        row["last_step"] = "run_sam2_ref.py"
+        if args.reference_error:
+            raise RuntimeError(args.reference_error)
+        options = ["--model", args.model, "--ref", args.ref]
         if args.overwrite:
             options.append("--overwrite")
         run("run_sam2_ref.py", *options)
@@ -155,25 +176,41 @@ def main():
                 or PureWindowsPath(args.dataset).is_reserved()):
             parser.error("--dataset must be a dataset name")
         os.environ["LAMELLA_DATASET"] = args.dataset
+    dataset = common.active_dataset()
     data = common.data_dir().resolve()
+    output = common.output_root().resolve()
+    # Podprocesi podedujejo nastavitve zagona, tudi če uporabnik medtem zamenja zbirko.
+    os.environ["LAMELLA_RUN_CONFIG"] = json.dumps({
+        "data_dir": str(data), "output_dir": str(output), "session_prefix": common.session_prefix(),
+    })
     sessions = [(common.short_name(str(folder)), folder) for folder in common.find_sessions(data)]
     if not sessions:
         parser.error(f"no session folders with TIFF frames found in {data}")
     session_names = {os.path.normcase(name) for name, _ in sessions}
     if len(session_names) != len(sessions):
         parser.error("session names collide after stripping the configured prefix")
-    if not args.sessions and common.is_interactive():
-        args.sessions = choose_sessions(sessions, common.active_dataset() or data)
-    os.environ["STRAIGHTAIR_NONINTERACTIVE"] = "1"
 
-    if args.sessions:
-        requested = {os.path.normcase(name) for name in args.sessions}
-        missing = [name for name in args.sessions if os.path.normcase(name) not in session_names]
-        if missing:
-            parser.error(f"unknown session(s): {', '.join(missing)}")
-        sessions = [(name, folder) for name, folder in sessions if os.path.normcase(name) in requested]
+    with TemporaryDirectory(prefix="lamella-reference-") as directory:
+        args.reference_error = None
+        reference_source = None
+        try:
+            args.ref, reference_source = snapshot_reference(args.ref, Path(directory))
+        except (OSError, ValueError, KeyError, SystemExit) as error:
+            args.reference_error = f"Could not save the run's reference: {error}"
 
-    output = common.output_root().resolve()
+        if not args.sessions and common.is_interactive():
+            args.sessions = choose_sessions(sessions, dataset or data)
+        os.environ["STRAIGHTAIR_NONINTERACTIVE"] = "1"
+        if args.sessions:
+            requested = {os.path.normcase(name) for name in args.sessions}
+            missing = [name for name in args.sessions if os.path.normcase(name) not in session_names]
+            if missing:
+                parser.error(f"unknown session(s): {', '.join(missing)}")
+            sessions = [(name, folder) for name, folder in sessions if os.path.normcase(name) in requested]
+        return run_sessions(sessions, args, output, dataset or data, reference_source)
+
+
+def run_sessions(sessions, args, output, dataset, reference_source):
     output.mkdir(parents=True, exist_ok=True)
     report_name = "auto_run_review_selected.csv" if args.sessions else "auto_run_review.csv"
     report = output / report_name
@@ -186,7 +223,9 @@ def main():
             "log": str(folder / f"{name}_auto_run.log"),
         })
     save_report(report, rows)
-    print(f"Running {len(sessions)} sessions in {common.active_dataset() or data}\nReview report: {report}")
+    print(f"Running {len(sessions)} sessions in {dataset}\nReview report: {report}", flush=True)
+    if reference_source is not None:
+        print(f"Reference for new masks: {reference_source}", flush=True)
 
     for index, ((_, session), row) in enumerate(zip(sessions, rows), 1):
         print(f"\n[{index}/{len(rows)}] {row['session']}", flush=True)
@@ -194,6 +233,7 @@ def main():
         try:
             log_path = common.session_file(str(session), "auto_run.log")
             with log_path.open("w", encoding="utf-8") as log:
+                print(f"Dataset: {dataset}\nReference for new masks: {reference_source or 'unavailable'}", file=log)
                 process_session(session, args, row, flags, log)
             row["status"] = "review" if flags else "ok"
         except (OSError, RuntimeError, ValueError, KeyError) as error:

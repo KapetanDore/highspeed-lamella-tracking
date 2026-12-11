@@ -80,12 +80,17 @@ def references_from_session(session, frames):
     }
 
 
+def reference_bundle_path(ref):
+    path = Path(ref)
+    if not path.is_absolute() and not path.exists():
+        path = common.ROOT / ref
+    return path
+
+
 def load_reference(ref, frames):
     # Vrne slovar referenc iz paketa .npz ali iz obdelane seje (ime seje + frames).
     if ref.endswith(".npz"):
-        path = Path(ref)
-        if not path.is_absolute() and not path.exists():
-            path = common.ROOT / ref  # pot glede na mapo projekta
+        path = reference_bundle_path(ref)
         if not path.exists():
             sys.exit(f"Reference file not found: {path}")
         bundle = np.load(path)
@@ -151,7 +156,7 @@ def print_references(infos):
               f"{info['size']:8s} {info['created']:11s} {info['note']}")
 
 
-def choose_reference():
+def choose_reference(*, interactive=None):
     # Vrne pot do izbrane reference: edina, izbrana v terminalu ali privzeta (neinteraktivno).
     infos = list_references()
     if len(infos) == 0:
@@ -164,7 +169,9 @@ def choose_reference():
     if len(infos) == 1:
         print(f"Reference: {infos[0]['name']} ({infos[0]['note']})")
         return infos[0]["path"]
-    if not common.is_interactive():
+    if interactive is None:
+        interactive = common.is_interactive()
+    if not interactive:
         chosen = infos[default_number - 1]
         print(f"Reference: {chosen['name']} (default, non-interactive; choose with --ref)")
         return chosen["path"]
