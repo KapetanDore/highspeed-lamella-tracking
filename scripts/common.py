@@ -156,7 +156,7 @@ def load_selection() -> dict:
 
 @lru_cache(maxsize=1)
 def load_config() -> dict:
-    dataset = load_selection().get("dataset")
+    dataset = active_dataset()
     if dataset is not None:
         path = DATASETS_DIR / f"{dataset}.json"
         if not path.is_file():
@@ -168,9 +168,13 @@ def load_config() -> dict:
     return {}
 
 
+def active_dataset() -> str | None:
+    return os.environ.get("LAMELLA_DATASET") or load_selection().get("dataset")
+
+
 def config_value(key: str, environment_name: str, legacy_name: str):
     # Izbrana zbirka ima prednost. Brez izbire delujejo tudi okoljske nastavitve.
-    if load_selection().get("dataset") is not None:
+    if active_dataset() is not None:
         return load_config().get(key)
     for name in (environment_name, legacy_name):
         if name in os.environ:

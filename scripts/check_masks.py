@@ -205,7 +205,8 @@ def main():
 
     flagged_fraction = len(flagged_frames) / frame_count
     passed = flagged_fraction <= args.max_flagged
-    summary = {"file": args.file, "frames": frame_count, "flagged": len(flagged_frames), "ok": passed}
+    summary = {"file": args.file, "frames": frame_count, "flagged": len(flagged_frames), "ok": passed,
+               "has_root": has_root}
     # Povzetek za configure.py --status; za druge datoteke mask (--file) pod svojim imenom.
     summary_name = "mask_qc.json"
     if labels_path != common.session_file(session, "sam2_labels.npz"):

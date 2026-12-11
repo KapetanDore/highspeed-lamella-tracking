@@ -47,6 +47,7 @@ ci-requirements.txt
 
 # Local folder setup (scripts/configure.py)
 straightair.json
+/datasets/
 # Default output folder
 outputs/
 

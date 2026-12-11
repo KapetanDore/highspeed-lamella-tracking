@@ -78,6 +78,19 @@ Izberi številko obstoječe zbirke ali `0` za novo zbirko. `python scripts/confi
 
 Iz oštevilčene tabele izberi sejo. Skripte nato uporabijo izbrano zbirko in sejo, tudi v novem terminalu. Uporabiš lahko tudi izrecno ime seje, kot v spodnji tabeli. `python scripts/configure.py --status` pokaže vse seje izbrane zbirke in označi aktivno sejo z `*`.
 
+### Samodejna obdelava celotne zbirke
+
+```bash
+python scripts/auto_run.py
+python scripts/auto_run.py --dataset straightair --ref references/CCW_snap1.npz
+```
+
+Prvi ukaz uporabi aktivno zbirko. Drugi uporabi imenovano zbirko samo za ta zagon in poda referenco za SAM 2.
+
+Ukaz izvede korake 1–4 zaporedoma za vsako sejo brez vprašanj in konča pri preverjanju mask. Obstoječe maske po privzetem znova preveri. Če jih želiš izdelati na novo, dodaj `--overwrite`.
+
+V izhodni mapi zbirke odpri `auto_run_review.csv`. V stolpcu `status` poišči `review` (obdelano z opozorili) in `failed` (korak se je ustavil, obdelava drugih sej se je nadaljevala). Poročilo vsebuje razloge, število označenih posnetkov in pot do dnevnika. Za pregled posameznih posnetkov uporabi `<seja>_mask_qc.csv` in sliko `checks/<seja>_mask_qc.png`.
+
 ## 3. Vsaka seja (`S=ime_seje`)
 
 Če si sejo izbral v `configure.py`, lahko `$S` izpustiš.

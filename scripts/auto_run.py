@@ -1,0 +1,141 @@
+"""Process every session in a dataset through mask quality control."""
+
+import argparse
+import csv
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path, PureWindowsPath
+from tempfile import NamedTemporaryFile
+
+import common
+
+
+def save_report(path, rows):
+    with NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="",
+                            dir=path.parent, delete=False) as handle:
+        writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    temporary = Path(handle.name)
+    try:
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def run_step(script, session, options, log, accepted=(0,)):
+    print(f"  {script}", flush=True)
+    command = [sys.executable, "-u", str(common.ROOT / "scripts" / script), str(session), *options]
+    print(f"\n{script} {session} {options}", file=log, flush=True)
+    result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+    if result.returncode not in accepted:
+        raise RuntimeError(f"{script} failed (exit {result.returncode})")
+    return result.returncode
+
+
+def process_session(session, args, row, flags, log):
+    def run(script, *options, accepted=(0,)):
+        row["last_step"] = script
+        return run_step(script, session, options, log, accepted)
+
+    def read_json(name):
+        return json.loads(common.session_file(str(session), name).read_text(encoding="utf-8"))
+
+    row["last_step"] = "validate JPEG directory"
+    expected = {f"{index:05d}.jpg" for index, _ in enumerate(common.frame_files(str(session)))}
+    existing = {path.name for path in common.jpg_files(str(session))}
+    if existing - expected:
+        raise RuntimeError("The jpg folder has frames outside the current TIFF sequence. "
+                           "Move the old jpg folder aside before re-exporting.")
+
+    run("export_frames.py")
+    run("find_motion.py")
+    if read_json("motion.json")["first"] is None:
+        flags.append("no motion detected")
+
+    if args.overwrite or not common.session_file(str(session), "sam2_labels.npz").is_file():
+        options = ["--ref", args.ref] if args.ref else []
+        if args.overwrite:
+            options.append("--overwrite")
+        run("run_sam2_ref.py", *options)
+    else:
+        print("  Reusing existing masks", flush=True)
+
+    mask_code = run("check_masks.py", accepted=(0, 2))
+    mask_qc = read_json("mask_qc.json")
+    if mask_qc["ok"] != (mask_code == 0):
+        raise RuntimeError("Mask QC report and exit code disagree")
+    row["mask_flagged_frames"] = mask_qc["flagged"]
+    if mask_code == 2:
+        flags.append("mask QC exceeded its threshold")
+    elif mask_qc["flagged"]:
+        flags.append("mask QC flagged frames")
+    if not mask_qc["has_root"]:
+        flags.append("no standing root found in masks")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", help="named dataset (default: the active dataset)")
+    parser.add_argument("--ref", help="reference for new SAM 2 masks (default: the usual reference)")
+    parser.add_argument("--overwrite", action="store_true", help="regenerate existing masks")
+    args = parser.parse_args()
+    if args.dataset:
+        if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.dataset)
+                or PureWindowsPath(args.dataset).is_reserved()):
+            parser.error("--dataset must be a dataset name")
+        os.environ["LAMELLA_DATASET"] = args.dataset
+    os.environ["STRAIGHTAIR_NONINTERACTIVE"] = "1"
+
+    data = common.data_dir().resolve()
+    sessions = common.find_sessions(data)
+    if not sessions:
+        parser.error(f"no session folders with TIFF frames found in {data}")
+    names = [common.short_name(str(session)) for session in sessions]
+    if len(set(map(os.path.normcase, names))) != len(names):
+        parser.error("session names collide after stripping the configured prefix")
+
+    output = common.output_root().resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    report = output / "auto_run_review.csv"
+    rows = []
+    for name in names:
+        folder = output / name
+        rows.append({
+            "session": name, "status": "pending", "last_step": "", "review_reasons": "",
+            "mask_flagged_frames": "", "output_folder": str(folder),
+            "log": str(folder / f"{name}_auto_run.log"),
+        })
+    save_report(report, rows)
+    print(f"Running {len(sessions)} sessions in {common.active_dataset() or data}\nReview report: {report}")
+
+    for index, (session, row) in enumerate(zip(sessions, rows), 1):
+        print(f"\n[{index}/{len(rows)}] {row['session']}", flush=True)
+        flags = []
+        try:
+            log_path = common.session_file(str(session), "auto_run.log")
+            with log_path.open("w", encoding="utf-8") as log:
+                process_session(session, args, row, flags, log)
+            row["status"] = "review" if flags else "ok"
+        except (OSError, RuntimeError, ValueError, KeyError) as error:
+            row["status"] = "failed"
+            flags.append(str(error))
+        except KeyboardInterrupt:
+            row["status"] = "interrupted"
+            flags.append("run interrupted")
+            return 130
+        finally:
+            row["review_reasons"] = "; ".join(flags)
+            save_report(report, rows)
+            print(f"  {row['status']}: {row['review_reasons'] or 'completed'}", flush=True)
+
+    counts = {status: sum(row["status"] == status for row in rows) for status in ("ok", "review", "failed")}
+    print(f"\n{counts['ok']} OK, {counts['review']} to review, {counts['failed']} failed.\n{report}")
+    return int(counts["failed"] > 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
