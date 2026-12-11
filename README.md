@@ -78,18 +78,21 @@ Izberi številko obstoječe zbirke ali `0` za novo zbirko. `python scripts/confi
 
 Iz oštevilčene tabele izberi sejo. Skripte nato uporabijo izbrano zbirko in sejo, tudi v novem terminalu. Uporabiš lahko tudi izrecno ime seje, kot v spodnji tabeli. `python scripts/configure.py --status` pokaže vse seje izbrane zbirke in označi aktivno sejo z `*`.
 
-### Samodejna obdelava celotne zbirke
+### Samodejna obdelava sej
 
 ```bash
 python scripts/auto_run.py
 python scripts/auto_run.py --dataset straightair --ref references/CCW_snap1.npz
+python scripts/auto_run.py --dataset straightair --sessions CCW_snap1 CW_sweep2
 ```
 
-Prvi ukaz uporabi aktivno zbirko. Drugi uporabi imenovano zbirko samo za ta zagon in poda referenco za SAM 2.
+Prvi ukaz v terminalu izpiše oštevilčene seje aktivne zbirke. Vpiši številke, ločene s presledki ali vejicami (npr. `1 3 5`), ali pritisni Enter za vse seje. Drugi ukaz uporabi imenovano zbirko samo za ta zagon in poda referenco za SAM 2.
 
-Ukaz izvede korake 1–4 zaporedoma za vsako sejo brez vprašanj in konča pri preverjanju mask. Obstoječe maske po privzetem znova preveri. Če jih želiš izdelati na novo, dodaj `--overwrite`.
+Z `--sessions` lahko pri zagonu brez poziva izbereš seje po imenih iz `configure.py --status`. Pri izboru po številkah ali imenih se v izhodno mapo shrani poročilo `auto_run_review_selected.csv`.
 
-V izhodni mapi zbirke odpri `auto_run_review.csv`. V stolpcu `status` poišči `review` (obdelano z opozorili) in `failed` (korak se je ustavil, obdelava drugih sej se je nadaljevala). Poročilo vsebuje razloge, število označenih posnetkov in pot do dnevnika. Za pregled posameznih posnetkov uporabi `<seja>_mask_qc.csv` in sliko `checks/<seja>_mask_qc.png`.
+Po izboru ukaz izvede korake 1–4 zaporedoma za vsako sejo brez dodatnih vprašanj in konča pri preverjanju mask. Obstoječe maske po privzetem znova preveri. Če jih želiš izdelati na novo, dodaj `--overwrite`.
+
+Za zagon vseh sej v izhodni mapi zbirke odpri `auto_run_review.csv`. V stolpcu `status` poišči `review` (obdelano z opozorili) in `failed` (korak se je ustavil, obdelava drugih sej se je nadaljevala). Poročilo vsebuje razloge, število označenih posnetkov in pot do dnevnika. Za pregled posameznih posnetkov uporabi `<seja>_mask_qc.csv` in sliko `checks/<seja>_mask_qc.png`.
 
 ## 3. Vsaka seja (`S=ime_seje`)
 

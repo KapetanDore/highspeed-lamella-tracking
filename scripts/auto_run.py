@@ -77,9 +77,28 @@ def process_session(session, args, row, flags, log):
         flags.append("no standing root found in masks")
 
 
+def choose_sessions(sessions, dataset):
+    print(f"Sessions in {dataset}")
+    choices = {str(number): name for number, (name, _) in enumerate(sessions, 1)}
+    for number, name in choices.items():
+        print(f"{number:>3}  {name}")
+
+    while True:
+        answer = common.read_answer("Session numbers (spaces or commas, Enter for all): ")
+        if not answer:
+            return None
+        numbers = answer.replace(",", " ").split()
+        if numbers and all(number in choices for number in numbers):
+            return [choices[number] for number in numbers]
+        print(f"Enter session numbers from 1 to {len(choices)}, or press Enter for all.")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Run without options in a terminal to select sessions by number.")
     parser.add_argument("--dataset", help="named dataset (default: the active dataset)")
+    parser.add_argument("--sessions", nargs="+", metavar="SESSION",
+                        help="session names from configure.py --status (default: all sessions)")
     parser.add_argument("--ref", help="reference for new SAM 2 masks (default: the usual reference)")
     parser.add_argument("--overwrite", action="store_true", help="regenerate existing masks")
     args = parser.parse_args()
@@ -88,21 +107,30 @@ def main():
                 or PureWindowsPath(args.dataset).is_reserved()):
             parser.error("--dataset must be a dataset name")
         os.environ["LAMELLA_DATASET"] = args.dataset
-    os.environ["STRAIGHTAIR_NONINTERACTIVE"] = "1"
-
     data = common.data_dir().resolve()
-    sessions = common.find_sessions(data)
+    sessions = [(common.short_name(str(folder)), folder) for folder in common.find_sessions(data)]
     if not sessions:
         parser.error(f"no session folders with TIFF frames found in {data}")
-    names = [common.short_name(str(session)) for session in sessions]
-    if len(set(map(os.path.normcase, names))) != len(names):
+    session_names = {os.path.normcase(name) for name, _ in sessions}
+    if len(session_names) != len(sessions):
         parser.error("session names collide after stripping the configured prefix")
+    if len(sys.argv) == 1 and common.is_interactive():
+        args.sessions = choose_sessions(sessions, common.active_dataset() or data)
+    os.environ["STRAIGHTAIR_NONINTERACTIVE"] = "1"
+
+    if args.sessions:
+        requested = {os.path.normcase(name) for name in args.sessions}
+        missing = [name for name in args.sessions if os.path.normcase(name) not in session_names]
+        if missing:
+            parser.error(f"unknown session(s): {', '.join(missing)}")
+        sessions = [(name, folder) for name, folder in sessions if os.path.normcase(name) in requested]
 
     output = common.output_root().resolve()
     output.mkdir(parents=True, exist_ok=True)
-    report = output / "auto_run_review.csv"
+    report_name = "auto_run_review_selected.csv" if args.sessions else "auto_run_review.csv"
+    report = output / report_name
     rows = []
-    for name in names:
+    for name, _ in sessions:
         folder = output / name
         rows.append({
             "session": name, "status": "pending", "last_step": "", "review_reasons": "",
@@ -112,7 +140,7 @@ def main():
     save_report(report, rows)
     print(f"Running {len(sessions)} sessions in {common.active_dataset() or data}\nReview report: {report}")
 
-    for index, (session, row) in enumerate(zip(sessions, rows), 1):
+    for index, ((_, session), row) in enumerate(zip(sessions, rows), 1):
         print(f"\n[{index}/{len(rows)}] {row['session']}", flush=True)
         flags = []
         try:
