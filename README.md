@@ -84,7 +84,7 @@ Za menjavo seje brez pozivov uporabi številko s tega seznama, npr. `python scri
 
 ```bash
 python scripts/auto_run.py
-python scripts/auto_run.py --dataset straightair --ref references/CCW_snap1.npz
+python scripts/auto_run.py --dataset straightair --ref references/CCW_snap1.npz --fps 9000 --scale 60
 python scripts/auto_run.py --dataset straightair --sessions CCW_snap1 CW_sweep2
 ```
 
@@ -92,11 +92,13 @@ python scripts/auto_run.py --dataset straightair --sessions CCW_snap1 CW_sweep2
 
 Z `--sessions` lahko pri zagonu brez poziva izbereš seje po imenih iz `configure.py --status`. Pri izboru po številkah ali imenih se v izhodno mapo shrani poročilo `auto_run_review_selected.csv`.
 
-Po izboru ukaz izvede korake 1–4 zaporedoma za vsako sejo brez dodatnih vprašanj in konča pri preverjanju mask. Obstoječe maske po privzetem znova preveri. Če jih želiš izdelati na novo, dodaj `--overwrite`.
+Po izboru ukaz izvede korake 1–7 za vsako sejo brez dodatnih vprašanj, vse do videa MP4 in GIF-a. Obstoječe maske po privzetem znova preveri. Če jih želiš izdelati na novo, dodaj `--overwrite`. Če maske ne prestanejo preverjanja ali kateri od korakov odpove, ukaz označi sejo v poročilu in nadaljuje z naslednjo.
+
+`--fps` poda snemalno frekvenco kamere, `--scale` pa merilo v pikah na milimeter. Če je bil shranjen vsak N-ti posnetek, poleg `--fps` podaj `--skip-frame N`. Brez `--fps` kalibracija prebere čas iz `.cihx`. Brez `--scale` uporabi privzeto približno merilo in ga označi za pregled.
 
 Za model SAM 2.1 Small dodaj `--model small` in shrani uteži v `models/sam2.1_hiera_small.pt`. Privzeti model je `tiny`. Možnost deluje tudi pri `run_sam2.py` in `run_sam2_ref.py`.
 
-Za zagon vseh sej v izhodni mapi zbirke odpri `auto_run_review.csv`. V stolpcu `status` poišči `review` (obdelano z opozorili) in `failed` (korak se je ustavil, obdelava drugih sej se je nadaljevala). Poročilo vsebuje razloge, število označenih posnetkov in pot do dnevnika. Za pregled posameznih posnetkov uporabi `<seja>_mask_qc.csv` in sliko `checks/<seja>_mask_qc.png`.
+Za zagon vseh sej v izhodni mapi zbirke odpri `auto_run_review.csv`. V stolpcu `status` poišči `review` (obdelano z opozorili) in `failed` (korak se je ustavil, obdelava drugih sej se je nadaljevala). Poročilo vsebuje razloge, število posnetkov, označenih pri preverjanju mask in prileganja, ter pot do dnevnika. Za pregled posameznih posnetkov uporabi `<seja>_mask_qc.csv`, sliko `checks/<seja>_mask_qc.png` ali stolpca `qc_ok` in `qc_note` v `<seja>_frames_fit2.csv`.
 
 ## 3. Vsaka seja (`S=ime_seje`)
 

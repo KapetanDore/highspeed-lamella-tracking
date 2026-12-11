@@ -1,8 +1,9 @@
-"""Process every session in a dataset through mask quality control."""
+"""Process sessions in a dataset through mask QC, calibration, fitting, and overlay video."""
 
 import argparse
 import csv
 import json
+import math
 import os
 import re
 import subprocess
@@ -71,12 +72,29 @@ def process_session(session, args, row, flags, log):
     if mask_qc["ok"] != (mask_code == 0):
         raise RuntimeError("Mask QC report and exit code disagree")
     row["mask_flagged_frames"] = mask_qc["flagged"]
-    if mask_code == 2:
-        flags.append("mask QC exceeded its threshold")
-    elif mask_qc["flagged"]:
-        flags.append("mask QC flagged frames")
     if not mask_qc["has_root"]:
         flags.append("no standing root found in masks")
+    if mask_code == 2:
+        raise RuntimeError("Mask QC exceeded its threshold; stopped before calibration")
+    if mask_qc["flagged"]:
+        flags.append("mask QC flagged frames")
+
+    calibration_options = []
+    if args.fps is not None:
+        calibration_options.extend(["--fps", str(args.fps), "--skip-frame", str(args.skip_frame)])
+    if args.scale is not None:
+        calibration_options.extend(["--px-per-mm", str(args.scale)])
+    run("calibrate.py", *calibration_options)
+    if read_json("calibration.json").get("px_per_mm_source") == "approximate_from_memory":
+        flags.append("approximate scale")
+
+    run("refine2.py")
+    fit_csv = common.session_file(str(session), "frames_fit2.csv")
+    with fit_csv.open(newline="", encoding="utf-8") as handle:
+        row["fit_flagged_frames"] = sum(frame["qc_ok"] == "0" for frame in csv.DictReader(handle))
+    if row["fit_flagged_frames"]:
+        flags.append("fit QC flagged frames")
+    run("overlay.py", "--tag", "fit2")
 
 
 def choose_sessions(sessions, dataset):
@@ -107,7 +125,19 @@ def main():
     parser.add_argument("--model", choices=common.SAM2_MODEL_FILES, default="tiny",
                         help="SAM 2.1 model for new masks (default: tiny)")
     parser.add_argument("--overwrite", action="store_true", help="regenerate existing masks")
+    parser.add_argument("--fps", type=int, help="override camera recording FPS for calibration")
+    parser.add_argument("--skip-frame", type=int, help="with --fps: save interval (default: 1)")
+    parser.add_argument("--scale", "--px-per-mm", type=float, metavar="PX_PER_MM",
+                        help="pixels per millimetre for calibration")
     args = parser.parse_args()
+    if args.fps is not None and args.fps <= 0:
+        parser.error("--fps must be positive")
+    if args.skip_frame is not None and (args.fps is None or args.skip_frame <= 0):
+        parser.error("--skip-frame must be positive and requires --fps")
+    if args.skip_frame is None:
+        args.skip_frame = 1
+    if args.scale is not None and (not math.isfinite(args.scale) or args.scale <= 0):
+        parser.error("--scale must be positive and finite")
     if args.dataset:
         if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.dataset)
                 or PureWindowsPath(args.dataset).is_reserved()):
@@ -140,7 +170,7 @@ def main():
         folder = output / name
         rows.append({
             "session": name, "status": "pending", "last_step": "", "review_reasons": "",
-            "mask_flagged_frames": "", "output_folder": str(folder),
+            "mask_flagged_frames": "", "fit_flagged_frames": "", "output_folder": str(folder),
             "log": str(folder / f"{name}_auto_run.log"),
         })
     save_report(report, rows)
