@@ -94,8 +94,10 @@ def choose_sessions(sessions, dataset):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     epilog="Run without options in a terminal to select sessions by number.")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Leave out --sessions in a terminal to select sessions by number.",
+    )
     parser.add_argument("--dataset", help="named dataset (default: the active dataset)")
     parser.add_argument("--sessions", nargs="+", metavar="SESSION",
                         help="session names from configure.py --status (default: all sessions)")
@@ -114,7 +116,7 @@ def main():
     session_names = {os.path.normcase(name) for name, _ in sessions}
     if len(session_names) != len(sessions):
         parser.error("session names collide after stripping the configured prefix")
-    if len(sys.argv) == 1 and common.is_interactive():
+    if not args.sessions and common.is_interactive():
         args.sessions = choose_sessions(sessions, common.active_dataset() or data)
     os.environ["STRAIGHTAIR_NONINTERACTIVE"] = "1"
 

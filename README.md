@@ -86,7 +86,7 @@ python scripts/auto_run.py --dataset straightair --ref references/CCW_snap1.npz
 python scripts/auto_run.py --dataset straightair --sessions CCW_snap1 CW_sweep2
 ```
 
-Prvi ukaz v terminalu izpiše oštevilčene seje aktivne zbirke. Vpiši številke, ločene s presledki ali vejicami (npr. `1 3 5`), ali pritisni Enter za vse seje. Drugi ukaz uporabi imenovano zbirko samo za ta zagon in poda referenco za SAM 2.
+Če v terminalu izpustiš `--sessions`, ukaz izpiše oštevilčene seje izbrane zbirke. Vpiši številke, ločene s presledki ali vejicami (npr. `1 3 5`), ali pritisni Enter za vse seje. Izbor po številkah deluje tudi z možnostmi `--dataset`, `--ref` in `--overwrite`.
 
 Z `--sessions` lahko pri zagonu brez poziva izbereš seje po imenih iz `configure.py --status`. Pri izboru po številkah ali imenih se v izhodno mapo shrani poročilo `auto_run_review_selected.csv`.
 
