@@ -118,7 +118,7 @@ def save_montage(session, labels, first_frame, frames, flag_text, out_path):
 def main():
     # Preveri maske seje, zapiše <seja>_mask_qc.csv in sliko ter vrne izhodno kodo 0 ali 2.
     parser = argparse.ArgumentParser(description="Check SAM 2 masks frame by frame before the analysis")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("--file", default="sam2_labels.npz", help="masks file; the session name is added in front")
     parser.add_argument("--area-tolerance", type=float, default=0.3)
     parser.add_argument("--max-area-jump", type=float, default=0.07)
@@ -219,6 +219,9 @@ def main():
         if len(flagged_frames) > 0:
             print(f"  flagged: {frame_ranges(flagged_frames)} (refine2 marks them in qc_note if the model does not fit)")
         print(f"Next: python scripts/calibrate.py {session}")
+        print("Calibration reads the camera frame rate and save interval from .cihx metadata when available.")
+        print("If timing metadata is missing or incorrect, pass --fps FPS --skip-frame N to calibrate.py.")
+        print("Use the camera recording rate for FPS and the save interval for N (1 if every frame was saved).")
         return 0
 
     print(f"NOT OK: {len(flagged_frames)} of {frame_count} frames flagged ({flagged_fraction:.1%}):")

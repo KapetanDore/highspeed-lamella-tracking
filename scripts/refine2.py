@@ -511,7 +511,7 @@ def contact_end(line_px, half_width, calibration):
 def main():
     # Prilega model v2 vsem posnetkom seje in zapiše centerlines_<tag>.npz, frames_<tag>.csv.
     parser = argparse.ArgumentParser(description="Strip model fit (v2) -> centerlines_fit2.npz, frames_fit2.csv")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("--points", type=int, default=50, help="output points along the centerline")
     parser.add_argument("--knots", type=int, default=8)
     parser.add_argument("--smoothness", type=float, default=8.0)

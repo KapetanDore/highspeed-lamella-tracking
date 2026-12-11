@@ -164,7 +164,7 @@ def ask_shift():
 def main():
     # Prebere argumente, oceni premik referenc, segmentira sejo in zapiše oznake.
     parser = argparse.ArgumentParser(description="SAM 2 masks without clicks, using a reference as memory")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("range", nargs="*", type=int, help="first last frame (default: ask, from motion.json)")
     parser.add_argument("--ref", default=None,
                         help="reference bundle .npz (make_reference.py) or a processed session name; "

@@ -160,7 +160,7 @@ def make_gif(mp4_path, gif_path, width, fps):
 def main():
     # Nariše vse posnetke aktivnega dela in jih zapiše v mp4 in gif.
     parser = argparse.ArgumentParser(description="Overlay video: camera + mask + model, shape in mm, tip angle")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("--fit", action="store_true", help="use the v1 model from refine.py")
     parser.add_argument("--tag", default=None, help="e.g. fit2: model from refine2.py (<session>_centerlines_fit2.npz)")
     parser.add_argument("--fps", type=int, default=20)

@@ -232,7 +232,7 @@ def root_at_floor(prompts, root_click_xy, session, masks):
 def main():
     # Prebere argumente, zbere kalibracijo in jo zapiše v <seja>_calibration.json.
     parser = argparse.ArgumentParser(description="Calibration: time, root, floor, scale, mirroring -> <session>_calibration.json")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("--px-per-mm", type=float, default=None,
                         help=f"scale; default: ask (Enter = {DEFAULT_PX_PER_MM}, approximate)")
     parser.add_argument("--v1-root", action="store_true", help="old v1 root, half a thickness above the floor")

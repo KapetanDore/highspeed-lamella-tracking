@@ -10,6 +10,7 @@ from common import (  # pred torch
     load_frame_range,
     load_prompts,
     session_file,
+    short_name,
     torch_device,
 )
 
@@ -121,7 +122,7 @@ def main(session: str, first: int | None = None, last: int | None = None):
 
 if __name__ == "__main__":
     arguments = sys.argv[1:]
-    session = arguments[0]
+    session = arguments[0] if arguments else short_name(None)
     first = None
     last = None
     if len(arguments) > 1:

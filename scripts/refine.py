@@ -145,7 +145,7 @@ def smooth_in_time(all_angles, window):
 def main():
     # Prilega model vsem posnetkom seje in zapiše centerlines_fit.npz ter frames_fit.csv.
     parser = argparse.ArgumentParser(description="Strip model v1 -> centerlines_fit.npz, frames_fit.csv")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("--points", type=int, default=50)
     parser.add_argument("--knots", type=int, default=8)
     parser.add_argument("--time-window", type=int, default=5, help="liho število posnetkov, 1 = brez glajenja")

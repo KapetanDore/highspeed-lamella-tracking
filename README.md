@@ -74,15 +74,13 @@ curl -L -o models/sam2.1_hiera_tiny.pt https://dl.fbaipublicfiles.com/segment_an
 python scripts/configure.py
 ```
 
-Vpraša za:
+Izberi številko obstoječe zbirke ali `0` za novo zbirko. `python scripts/configure.py --new` odpre vnos nove zbirke neposredno. Vpiši enolično ime, nadrejeno mapo podatkov, mapo za izhode (Enter = `output/` v mapi podatkov) in po želji predpono imen sej. Nastavitve se samodejno shranijo v `datasets/<ime>.json`.
 
-- **mapo s podatki**;
-- **mapo za outpute:** Enter = `outputs/`
-- **predpono imen map:** ni nujno.
-
-Odgovore shrani v `straightair.json`. `python scripts/configure.py --status` pozneje pokaže, kaj je za katero sejo narejeno, in seznam referenc.
+Iz oštevilčene tabele izberi sejo. Skripte nato uporabijo izbrano zbirko in sejo, tudi v novem terminalu. Uporabiš lahko tudi izrecno ime seje, kot v spodnji tabeli. `python scripts/configure.py --status` pokaže vse seje izbrane zbirke in označi aktivno sejo z `*`.
 
 ## 3. Vsaka seja (`S=ime_seje`)
+
+Če si sejo izbral v `configure.py`, lahko `$S` izpustiš.
 
 |     |                                                                                                    | output                                                    | User                           |
 | --- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------ |

@@ -1,5 +1,5 @@
-# Skupne funkcije: mape (straightair.json), seje, posnetki, vprašanja y/n, omejitev pomnilnika.
-# Uvozi pred torch (nastavi MPS). Okoljske spremenljivke STRAIGHTAIR_* imajo prednost pred straightair.json.
+# Skupne funkcije: nastavitve zbirk, seje, posnetki, vprašanja y/n, omejitev pomnilnika.
+# Uvozi pred torch (nastavi MPS).
 
 import _thread
 import json
@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import threading
+from functools import lru_cache
 from pathlib import Path
 
 # Windows: izpis v datoteko ali cev sicer uporabi kodno stran cp1252, ki nima č, š, ž (UnicodeEncodeError).
@@ -29,7 +30,8 @@ import tifffile
 
 ROOT = Path(__file__).resolve().parent.parent  # mapa projekta
 MODELS = ROOT / "models"
-CONFIG_PATH = ROOT / "straightair.json"  # izbrane mape (lokalno, ni v gitu)
+DATASETS_DIR = ROOT / "datasets"
+SELECTION_PATH = DATASETS_DIR / ".selection.json"
 DEFAULT_OUTPUT_DIR = ROOT / "outputs"
 # Datoteke posnetkov se končajo s 6-mestno številko posnetka, npr. img_S0001000123.tif -> 000123.
 FRAME_RE = re.compile(r"(\d{6})\.tif$")
@@ -145,17 +147,34 @@ def require_checkpoint(path: Path, url: str):
 
 # ---------- mape ----------
 
+@lru_cache(maxsize=1)
+def load_selection() -> dict:
+    if SELECTION_PATH.is_file():
+        return json.loads(SELECTION_PATH.read_text(encoding="utf-8"))
+    return {}
+
+
+@lru_cache(maxsize=1)
 def load_config() -> dict:
-    # Vrne nastavitve iz straightair.json ali prazen slovar.
-    if not CONFIG_PATH.exists():
-        return {}
-    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    dataset = load_selection().get("dataset")
+    if dataset is not None:
+        path = DATASETS_DIR / f"{dataset}.json"
+        if not path.is_file():
+            sys.exit(f"Dataset configuration '{dataset}' is missing. Run: python scripts/configure.py")
+        return json.loads(path.read_text(encoding="utf-8"))
+    for path in (DATASETS_DIR / "straightair.json", ROOT / "straightair.json"):
+        if path.is_file():
+            return json.loads(path.read_text(encoding="utf-8"))
+    return {}
 
 
-def config_value(environment_name: str, key: str):
-    # Vrne nastavitev: okoljska spremenljivka, sicer straightair.json, sicer None.
-    if environment_name in os.environ:
-        return os.environ[environment_name]
+def config_value(key: str, environment_name: str, legacy_name: str):
+    # Izbrana zbirka ima prednost. Brez izbire delujejo tudi okoljske nastavitve.
+    if load_selection().get("dataset") is not None:
+        return load_config().get(key)
+    for name in (environment_name, legacy_name):
+        if name in os.environ:
+            return os.environ[name]
     return load_config().get(key)
 
 
@@ -174,48 +193,17 @@ def find_sessions(folder: Path) -> list:
     return sessions
 
 
-def configure_interactively() -> dict:
-    # Vpraša za mapo s podatki, mapo z izhodi in predpono imen sej, ter jih shrani v straightair.json.
-    config = load_config()
-    print("Folder setup (saved to straightair.json in the project folder).")
-    while True:
-        answer = ask_text("Data folder (one subfolder per session, with *.tif frames and a .cihx file)",
-                          config.get("data_dir", ""))
-        data_folder = Path(answer).expanduser().resolve()
-        sessions = find_sessions(data_folder)
-        if len(sessions) > 0:
-            break
-        print(f"No session folders with *NNNNNN.tif frames found in {data_folder}. Try again.")
-    names = []
-    for session in sessions:
-        names.append(session.name)
-    print(f"Found {len(sessions)} sessions: {', '.join(names)}")
-    output_folder = ask_text("Output folder", config.get("output_dir", str(DEFAULT_OUTPUT_DIR)))
-    prefix = ask_text(f"Prefix to strip from session folder names, e.g. '{names[0]}' (Enter = none)",
-                      config.get("session_prefix", ""))
-    config["data_dir"] = str(data_folder)
-    config["output_dir"] = str(Path(output_folder).expanduser().resolve())
-    config["session_prefix"] = prefix
-    if ask_yes_no(f"Save to {CONFIG_PATH}?", True):
-        CONFIG_PATH.write_text(json.dumps(config, indent=1), encoding="utf-8")
-        print(f"Saved {CONFIG_PATH}")
-    return config
-
-
 def data_dir() -> Path:
-    # Vrne mapo s surovimi sejami. Če ni izbrana, jo v terminalu vpraša, sicer konča z navodilom.
-    value = config_value("STRAIGHTAIR_DATA", "data_dir")
+    # Vrne mapo s surovimi sejami.
+    value = config_value("data_dir", "LAMELLA_DATA_DIR", "STRAIGHTAIR_DATA")
     if value is None:
-        if not is_interactive():
-            sys.exit("No data folder set. Run: python scripts/configure.py (or set STRAIGHTAIR_DATA).")
-        print("No data folder set yet.")
-        value = configure_interactively()["data_dir"]
+        sys.exit("No data folder set. Run: python scripts/configure.py (or set LAMELLA_DATA_DIR).")
     return Path(value)
 
 
 def output_root() -> Path:
     # Vrne mapo z izhodi (straightair.json output_dir, privzeto <projekt>/outputs).
-    value = config_value("STRAIGHTAIR_ANALYSIS", "output_dir")
+    value = config_value("output_dir", "LAMELLA_OUTPUT_DIR", "STRAIGHTAIR_ANALYSIS")
     if value is None:
         return DEFAULT_OUTPUT_DIR
     return Path(value)
@@ -223,15 +211,23 @@ def output_root() -> Path:
 
 def session_prefix() -> str:
     # Vrne predpono imen map sej, ki se odreže (privzeto prazno).
-    value = config_value("STRAIGHTAIR_PREFIX", "session_prefix")
+    value = config_value("session_prefix", "LAMELLA_SESSION_PREFIX", "STRAIGHTAIR_PREFIX")
     if value is None:
         return ""
     return value
 
 
-def session_dir(session: str) -> Path:
+def session_dir(session: str | None) -> Path:
     # Vrne mapo s surovimi podatki seje.
     data_folder = data_dir()
+    if session is None:
+        session = load_selection().get("session")
+        if session is None:
+            sys.exit("No session selected. Run: python scripts/configure.py, or pass a session name.")
+        path = data_folder / session
+        if not path.is_dir():
+            sys.exit(f"Selected session '{session}' is missing. Run: python scripts/configure.py")
+        return path.resolve()
     prefix = session_prefix()
     # Pot iz trenutne mape pride zadnja, da npr. outputs/CCW_snap1 ne prevlada nad surovo sejo.
     candidates = [data_folder / (prefix + session), data_folder / session, Path(session)]
@@ -247,7 +243,7 @@ def session_dir(session: str) -> Path:
     sys.exit(f"Session '{session}' not found in {data_folder}. Available: {', '.join(available)}")
 
 
-def short_name(session: str) -> str:
+def short_name(session: str | None) -> str:
     # Vrne kratko ime seje, npr. 'CCW_snap1' (ime mape brez predpone).
     folder_name = session_dir(session).name
     prefix = session_prefix()

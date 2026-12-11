@@ -3,7 +3,7 @@
 
 import sys
 
-from common import load_jpgs, session_file
+from common import load_jpgs, session_file, short_name
 
 import napari
 import numpy as np
@@ -80,7 +80,7 @@ def main(session: str, sam_file: str = "sam2_labels.npz"):
 
 if __name__ == "__main__":
     arguments = sys.argv[1:]
-    session = arguments[0]
+    session = arguments[0] if arguments else short_name(None)
     if len(arguments) > 1:
         main(session, arguments[1])
     else:

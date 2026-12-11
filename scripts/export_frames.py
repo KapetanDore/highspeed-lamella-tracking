@@ -5,7 +5,7 @@ import sys
 
 import imageio.v3 as iio
 
-from common import analysis_dir, load_stack, to_uint8
+from common import analysis_dir, load_stack, short_name, to_uint8
 
 
 def main(session: str):
@@ -22,4 +22,4 @@ def main(session: str):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1] if len(sys.argv) > 1 else short_name(None))

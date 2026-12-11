@@ -167,7 +167,7 @@ def main(session: str, first: int | None = None, last: int | None = None,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="SAM 2 masks (1 front edge, 2 face) from clicks in <session>_prompts.json")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("range", nargs="*", type=int, help="first last frame")
     parser.add_argument("--model", choices=MODEL_FILES, default="tiny")
     parser.add_argument("--pause", type=float, default=0.3, help="seconds of GPU idle per frame")

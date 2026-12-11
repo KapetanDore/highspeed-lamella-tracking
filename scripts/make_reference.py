@@ -204,7 +204,7 @@ def save_preview(reference, path):
 def main():
     # Zbere reference iz seje in jih zapiše v paket .npz s sliko za pregled.
     parser = argparse.ArgumentParser(description="Reference bundle for run_sam2_ref.py from a checked session")
-    parser.add_argument("session", nargs="?", help="checked session (masks in sam2_labels.npz)")
+    parser.add_argument("session", nargs="?", help="checked session (default: selected session)")
     parser.add_argument("--frames", type=int, nargs="+", default=DEFAULT_FRAMES,
                         help="frames to use: lying, lifting, standing (JPEG indices)")
     parser.add_argument("--name", default=None, help="bundle name, default the session name")
@@ -215,8 +215,6 @@ def main():
     if args.list:
         print_references(list_references())
         return
-    if args.session is None:
-        parser.error("give a session, or --list")
     session = common.short_name(args.session)
 
     reference = references_from_session(session, args.frames)

@@ -4,7 +4,7 @@
 import json
 import sys
 
-from common import load_jpgs, session_file
+from common import load_jpgs, session_file, short_name
 
 import matplotlib
 
@@ -88,7 +88,7 @@ def main(session: str, min_fraction: float = DEFAULT_MIN_FRACTION, margin: int =
 
 if __name__ == "__main__":
     arguments = sys.argv[1:]
-    session = arguments[0]
+    session = arguments[0] if arguments else short_name(None)
     min_fraction = DEFAULT_MIN_FRACTION
     margin = DEFAULT_MARGIN
     if len(arguments) > 1:

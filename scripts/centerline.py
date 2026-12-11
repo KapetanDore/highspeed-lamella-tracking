@@ -177,7 +177,7 @@ def tip_angle(points_mm):
 def main():
     # Izračuna središčnice za vse posnetke maske SAM 2 in zapiše npz in csv.
     parser = argparse.ArgumentParser(description="Centerline v1 from the SAM 2 mask -> centerlines.npz, frames.csv")
-    parser.add_argument("session")
+    parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("--points", type=int, default=50)
     args = parser.parse_args()
     session = common.short_name(args.session)
