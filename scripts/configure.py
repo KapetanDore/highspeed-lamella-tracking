@@ -1,5 +1,5 @@
 # Izbira zbirke in seje, nato tabela stanja.
-# Uporaba: python scripts/configure.py [--new | --status]
+# Uporaba: python scripts/configure.py [--new | --status | --session NUMBER]
 
 import argparse
 import json
@@ -139,11 +139,26 @@ def select_session(sessions, current):
         print("Enter a session number from the table.")
 
 
+def save_selection(selection):
+    common.DATASETS_DIR.mkdir(exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=common.DATASETS_DIR, delete=False) as file:
+        temporary = Path(file.name)
+        json.dump(selection, file)
+    try:
+        temporary.replace(common.SELECTION_PATH)
+    finally:
+        temporary.unlink(missing_ok=True)
+    session = selection["session"]
+    print(f"Active session: {session}" if session else "Dataset active. Pass a session name to run analysis.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Select a dataset and session, or show their status")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--new", action="store_true", help="create a named dataset configuration")
     mode.add_argument("--status", action="store_true", help="show all sessions in the active dataset")
+    mode.add_argument("--session", type=int, metavar="NUMBER",
+                      help="set the active session using its number from --status (0 clears it)")
     args = parser.parse_args()
     active = common.load_selection()
     if args.status:
@@ -152,6 +167,13 @@ def main():
             print(f"Dataset: {active['dataset']}")
         print_status(data_folder, common.output_root(), common.session_prefix(),
                      common.find_sessions(data_folder), active.get("session"))
+        return
+    if args.session is not None:
+        sessions = common.find_sessions(common.data_dir())
+        if not 0 <= args.session <= len(sessions):
+            parser.error(f"--session must be between 0 and {len(sessions)}. Use --status to list sessions.")
+        session = sessions[args.session - 1].name if args.session else None
+        save_selection({**active, "session": session})
         return
 
     profile = create_dataset() if args.new else select_dataset(active)
@@ -165,15 +187,7 @@ def main():
     print(f"Dataset: {profile.stem}")
     print_status(data_folder, output_folder, config.get("session_prefix") or "", sessions, current)
     session = select_session(sessions, current)
-
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=common.DATASETS_DIR, delete=False) as file:
-        temporary = Path(file.name)
-        json.dump({"dataset": profile.stem, "session": session}, file)
-    try:
-        temporary.replace(common.SELECTION_PATH)
-    finally:
-        temporary.unlink(missing_ok=True)
-    print(f"Active session: {session}" if session else "Dataset active. Pass a session name to run analysis.")
+    save_selection({"dataset": profile.stem, "session": session})
 
 
 if __name__ == "__main__":

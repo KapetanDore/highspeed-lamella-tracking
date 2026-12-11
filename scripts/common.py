@@ -30,6 +30,10 @@ import tifffile
 
 ROOT = Path(__file__).resolve().parent.parent  # mapa projekta
 MODELS = ROOT / "models"
+SAM2_MODEL_FILES = {  # ime -> (konfiguracija v paketu sam2, checkpoint)
+    "tiny": ("configs/sam2.1/sam2.1_hiera_t.yaml", MODELS / "sam2.1_hiera_tiny.pt"),
+    "small": ("configs/sam2.1/sam2.1_hiera_s.yaml", MODELS / "sam2.1_hiera_small.pt"),
+}
 DATASETS_DIR = ROOT / "datasets"
 SELECTION_PATH = DATASETS_DIR / ".selection.json"
 DEFAULT_OUTPUT_DIR = ROOT / "outputs"

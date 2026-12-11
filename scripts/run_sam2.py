@@ -7,7 +7,7 @@ import sys
 import time
 
 from common import (  # pred torch
-    MODELS,
+    SAM2_MODEL_FILES as MODEL_FILES,
     MemoryGuard,
     ask_yes_no,
     choose_frame_range,
@@ -31,10 +31,6 @@ from sam2.build_sam import build_sam2_video_predictor
 # SAM 2 brez prevedene razširitve _C izpusti le zapolnjevanje lukenj v maskah; opozorilo je neškodljivo.
 warnings.filterwarnings("ignore", message="cannot import name '_C'")
 WEIGHTS_URL = "https://dl.fbaipublicfiles.com/segment_anything_2/092824/"
-MODEL_FILES = {  # ime -> (konfiguracija v paketu sam2, checkpoint)
-    "tiny": ("configs/sam2.1/sam2.1_hiera_t.yaml", MODELS / "sam2.1_hiera_tiny.pt"),
-    "small": ("configs/sam2.1/sam2.1_hiera_s.yaml", MODELS / "sam2.1_hiera_small.pt"),
-}
 OBJECTS = {1: "edge", 2: "face"}  # id objekta SAM 2 -> ime plasti s kliki
 BACKGROUND_ID = 0  # kliki plasti `bg` (drobir, ozadje) so negativni za vse objekte
 # Povprečje in standardni odklon ImageNet po kanalih RGB, oblika (3, 1, 1) za razširitev čez sliko.

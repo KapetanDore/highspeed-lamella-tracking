@@ -78,6 +78,8 @@ Izberi številko obstoječe zbirke ali `0` za novo zbirko. `python scripts/confi
 
 Iz oštevilčene tabele izberi sejo. Skripte nato uporabijo izbrano zbirko in sejo, tudi v novem terminalu. Uporabiš lahko tudi izrecno ime seje, kot v spodnji tabeli. `python scripts/configure.py --status` pokaže vse seje izbrane zbirke in označi aktivno sejo z `*`.
 
+Za menjavo seje brez pozivov uporabi številko s tega seznama, npr. `python scripts/configure.py --session 3`.
+
 ### Samodejna obdelava sej
 
 ```bash
@@ -91,6 +93,8 @@ python scripts/auto_run.py --dataset straightair --sessions CCW_snap1 CW_sweep2
 Z `--sessions` lahko pri zagonu brez poziva izbereš seje po imenih iz `configure.py --status`. Pri izboru po številkah ali imenih se v izhodno mapo shrani poročilo `auto_run_review_selected.csv`.
 
 Po izboru ukaz izvede korake 1–4 zaporedoma za vsako sejo brez dodatnih vprašanj in konča pri preverjanju mask. Obstoječe maske po privzetem znova preveri. Če jih želiš izdelati na novo, dodaj `--overwrite`.
+
+Za model SAM 2.1 Small dodaj `--model small` in shrani uteži v `models/sam2.1_hiera_small.pt`. Privzeti model je `tiny`. Možnost deluje tudi pri `run_sam2.py` in `run_sam2_ref.py`.
 
 Za zagon vseh sej v izhodni mapi zbirke odpri `auto_run_review.csv`. V stolpcu `status` poišči `review` (obdelano z opozorili) in `failed` (korak se je ustavil, obdelava drugih sej se je nadaljevala). Poročilo vsebuje razloge, število označenih posnetkov in pot do dnevnika. Za pregled posameznih posnetkov uporabi `<seja>_mask_qc.csv` in sliko `checks/<seja>_mask_qc.png`.
 

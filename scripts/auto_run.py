@@ -57,7 +57,9 @@ def process_session(session, args, row, flags, log):
         flags.append("no motion detected")
 
     if args.overwrite or not common.session_file(str(session), "sam2_labels.npz").is_file():
-        options = ["--ref", args.ref] if args.ref else []
+        options = ["--model", args.model]
+        if args.ref:
+            options.extend(["--ref", args.ref])
         if args.overwrite:
             options.append("--overwrite")
         run("run_sam2_ref.py", *options)
@@ -102,6 +104,8 @@ def main():
     parser.add_argument("--sessions", nargs="+", metavar="SESSION",
                         help="session names from configure.py --status (default: all sessions)")
     parser.add_argument("--ref", help="reference for new SAM 2 masks (default: the usual reference)")
+    parser.add_argument("--model", choices=common.SAM2_MODEL_FILES, default="tiny",
+                        help="SAM 2.1 model for new masks (default: tiny)")
     parser.add_argument("--overwrite", action="store_true", help="regenerate existing masks")
     args = parser.parse_args()
     if args.dataset:
