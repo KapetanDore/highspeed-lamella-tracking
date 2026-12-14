@@ -1,5 +1,5 @@
-# Maske SAM 2 brez klikov: reference (posnetki in maske) kot spomin, zrcaljene in premaknjene na koren.
-# Uporaba: python scripts/run_sam2_ref.py SEJA [first last] [--ref references/IME.npz] [--shift DX DY]
+# Maske SAM 2 iz referenc, po želji s popravki iz klikov v ciljni seji.
+# Uporaba: python scripts/run_sam2_ref.py SEJA [first last] [--ref references/IME.npz] [--use-prompts]
 # Brez --ref vpraša za referenco, brez razpona za aktivni del (<seja>_motion.json). Izhod <seja>_sam2_labels.npz.
 
 import argparse
@@ -16,6 +16,7 @@ from common import (  # pred torch
     confirm_overwrite,
     is_interactive,
     load_frame_range,
+    load_prompts,
     open_file,
     session_file,
     short_name,
@@ -28,7 +29,16 @@ import torch
 from centerline import EDGE_LABEL, clean_mask
 from make_reference import choose_reference, load_reference
 from refine2 import find_base_root
-from run_sam2 import MODEL_FILES, OBJECTS, LazyFrames, load_model, logits_to_labels
+from run_sam2 import (
+    BACKGROUND_ID,
+    MODEL_FILES,
+    OBJECTS,
+    LazyFrames,
+    click_points_and_labels,
+    collect_clicks,
+    load_model,
+    logits_to_labels,
+)
 
 PROBE_FRAMES = 8  # število posnetkov v predhodnem prehodu za oceno premika
 
@@ -104,7 +114,27 @@ def place_references(images, labels, shift, height, width):
     return np.stack(placed_images), placed_labels
 
 
-def segment(predictor, ref_images, ref_labels, frames, pause):
+def apply_corrections(predictor, state, ref_count, corrections, pause):
+    # Najprej izračunaj maske do zadnjega klika, da ima SAM 2 začetno masko za vsak popravek.
+    for _ in predictor.propagate_in_video(state, start_frame_idx=ref_count,
+                                          max_frame_num_to_track=max(corrections)):
+        time.sleep(pause)
+
+    previous_setting = predictor.add_all_frames_to_correct_as_cond
+    predictor.add_all_frames_to_correct_as_cond = True
+    try:
+        for frame, frame_clicks in sorted(corrections.items()):
+            for obj_id in OBJECTS:
+                if obj_id in frame_clicks or BACKGROUND_ID in frame_clicks:
+                    points, labels = click_points_and_labels(frame_clicks, obj_id)
+                    predictor.add_new_points_or_box(
+                        state, frame_idx=ref_count + frame, obj_id=obj_id, points=points, labels=labels,
+                    )
+    finally:
+        predictor.add_all_frames_to_correct_as_cond = previous_setting
+
+
+def segment(predictor, ref_images, ref_labels, frames, pause, corrections=None):
     # Požene SAM 2 na zaporedju [reference, posnetki] in vrne oznake posnetkov (T, H, W) uint8.
     height, width = frames.shape[1:]
     all_frames = np.concatenate([ref_images, frames])
@@ -122,6 +152,8 @@ def segment(predictor, ref_images, ref_labels, frames, pause):
         for obj_id in OBJECTS:
             object_mask = ref_labels[ref_index] == obj_id
             predictor.add_new_mask(state, frame_idx=ref_index, obj_id=obj_id, mask=object_mask)
+    if corrections:
+        apply_corrections(predictor, state, ref_count, corrections, pause)
     for t, obj_ids, logits in predictor.propagate_in_video(state):
         if t < ref_count:
             continue  # referenčnih posnetkov ne shranimo
@@ -163,7 +195,7 @@ def ask_shift():
 
 def main():
     # Prebere argumente, oceni premik referenc, segmentira sejo in zapiše oznake.
-    parser = argparse.ArgumentParser(description="SAM 2 masks without clicks, using a reference as memory")
+    parser = argparse.ArgumentParser(description="SAM 2 masks from a reference, with optional correction clicks")
     parser.add_argument("session", nargs="?", help="session name (default: selected session)")
     parser.add_argument("range", nargs="*", type=int, help="first last frame (default: ask, from motion.json)")
     parser.add_argument("--ref", default=None,
@@ -171,6 +203,8 @@ def main():
                              "default: choose from references/")
     parser.add_argument("--ref-frames", type=int, nargs="+", default=None,
                         help="with a session name as --ref: frames to use (lying, lifting, standing)")
+    parser.add_argument("--use-prompts", action="store_true",
+                        help="correct the reference-based masks with saved edge, face and bg clicks in this session")
     parser.add_argument("--shift", type=int, nargs=2, default=None, help="DX DY px (default: estimated)")
     parser.add_argument("--model", choices=MODEL_FILES, default="tiny")
     parser.add_argument("--pause", type=float, default=0.3, help="seconds of GPU idle per frame")
@@ -193,6 +227,18 @@ def main():
     first, last = choose_frame_range(session, first, last)
     frames, first, last = load_frame_range(session, first, last)
     height, width = frames.shape[1:]
+
+    corrections = {}
+    if args.use_prompts:
+        if not session_file(session, "prompts.json").is_file():
+            sys.exit(f"No saved clicks for {session}. Run: python scripts/click_prompts.py {session}")
+        corrections = collect_clicks(load_prompts(session), first, last)
+        if not corrections:
+            sys.exit(f"No edge, face or bg clicks in frames {first}-{last}. "
+                     "Choose a range that includes your corrections.")
+    correction_frames = sorted(first + frame for frame in corrections)
+    if correction_frames:
+        print(f"Correction clicks on frames {correction_frames}")
 
     ref = args.ref
     if ref is None:
@@ -223,7 +269,7 @@ def main():
         print(f"reference shift dx {shift[0]}, dy {shift[1]} px [{shift_source}]")
 
         ref_images, ref_labels = place_references(images, labels, shift, height, width)
-        result = segment(predictor, ref_images, ref_labels, frames, args.pause)
+        result = segment(predictor, ref_images, ref_labels, frames, args.pause, corrections)
 
     np.savez_compressed(
         out_path,
@@ -234,6 +280,7 @@ def main():
         ref_session=reference["source_session"],
         ref_name=reference["name"],
         ref_frames=np.array(reference["frames"]),
+        correction_frames=np.array(correction_frames, dtype=int),
         mirror=mirror,
         shift=np.array(shift),
         shift_source=shift_source,
@@ -243,7 +290,8 @@ def main():
           f"edge pixels min/median/max = {edge_pixels.min()}/{int(np.median(edge_pixels))}/{edge_pixels.max()}")
     if target_root is not None:
         print(f"root of this session from the probe pass: ({target_root[0]:.1f}, {target_root[1]:.1f}) px")
-    print(f"Next: python scripts/check_masks.py {session}")
+    check_options = f' --file "{args.out}"' if args.out != "sam2_labels.npz" else ""
+    print(f"Next: python scripts/check_masks.py {session}{check_options}")
 
 
 if __name__ == "__main__":

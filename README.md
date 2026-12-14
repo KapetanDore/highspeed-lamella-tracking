@@ -145,6 +145,15 @@ Celotne središčnice (50 točk na posnetek) so v `<seja>_centerlines_fit2.npz`.
 
 ## 4. Ko maske ne štimajo
 
+Če želiš obdržati referenco in dodati popravke, odpri `click_prompts.py` za ciljno sejo, dodaj klike `edge`, `face` ali `bg` na problematičnih posnetkih in zapri okno. Nato ponovno poženi SAM 2 z isto referenco in možnostjo `--use-prompts`. Izbrani razpon mora vsebovati posnetke s kliki.
+
+```bash
+python scripts/run_sam2_ref.py CCW_snap1 --ref references/CCW_snap1.npz --use-prompts --out sam2_corrected.npz
+python scripts/check_masks.py CCW_snap1 --file sam2_corrected.npz
+```
+
+Popravljene maske so v ločeni datoteki. Za zapis v običajno datoteko mask uporabi `--overwrite` brez `--out`.
+
 `check_masks.py` izpiše NOT OK in po vrsti vpraša:
 
 1. / odpre sliko sumljivih posnetkov;
