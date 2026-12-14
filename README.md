@@ -175,3 +175,29 @@ Seje `h5_w1_air_0-5Hz{CW,CCW}_{snap,sweep}{1..4}` (9000 fps, magnet 0,5 Hz), obd
 - `analysis/<seja>/`: `<seja>_frames_fit2.csv`, `<seja>_centerlines_fit2.npz`, `<seja>_calibration_fit2.json`.
 - Videi in gifi vseh sej (`<seja>_overlay_fit2.mp4/.gif`) so zaradi velikosti v GitHub Release
   [`results-2026-12-10`](https://github.com/kuncgregor/highspeed-lamella-tracking/releases/tag/results-2026-12-10).
+
+## 7. Povprečne trajektorije
+
+```bash
+python scripts/average_trajectories.py
+```
+
+Ukaz uporabi trenutno izbrano zbirko iz `configure.py` in prebere rezultate prileganja
+`<seja>_centerlines_fit2.npz` ter `<seja>_frames_fit2.csv` iz njenih izhodnih podmap sej.
+Grafe PNG in PDF ter tabeli CSV zapiše v `analysis/` znotraj izhodne mape zbirke.
+Če je bil model shranjen z drugo oznako, podaj isto oznako z `--tag`.
+
+- Ločene skupine so CW snap, CCW snap, CW sweep in CCW sweep. Za vsako sejo je čas nič prvi
+  prehod konice čez polovico pokončne referenčne dolžine, navzgor pri snapu in navzdol pri sweepu.
+  Za posamezno vrsto gibanja se uporabi presek časovnih območij vseh sej v obeh smereh.
+- `average_shapes` prikazuje povprečne središčnice pri izbranih časih in pot konice v mm.
+  Točke središčnic se ujemajo po deležu dolžine loka. Elipse na sredini in na konici kažejo
+  en vzorčni standardni odklon v glavnih smereh raztrosa.
+- `average_kinematics` prikazuje kot konice, velikost kotne hitrosti, predznačen kotni pospešek
+  in relativno navidezno dolžino `100 × (L(t) / L_standing − 1)`. Odvoda kota se izračunata
+  za vsako sejo posebej z lokalnim kubičnim prileganjem. Okni za odvajanje
+  nastaviš z `--snap-window-ms` in `--sweep-window-ms` (privzeto približno 3,33 in 33,33 ms).
+- Posnetki z `qc_ok = 0` so izločeni in pri interpolaciji ostanejo vrzeli. Pasovi na grafu
+  označujejo ±1 vzorčni standardni odklon med ponovitvami. `average_kinematics.csv` vsebuje
+  povprečje, standardni odklon in dejansko število ponovitev za vsako količino in čas, tudi za
+  predznačeno kotno hitrost. `alignment.csv` vsebuje čas prehoda za vsako sejo pred poravnavo.
